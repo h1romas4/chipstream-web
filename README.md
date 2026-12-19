@@ -35,6 +35,19 @@ Cross-Origin-Resource-Policy: same-site
 
 `trunk serve` configures these headers for local development.
 
+### Christmas snowfall
+
+Snow is disabled by default. To enable it, build or serve with the
+`christmas-snow` feature. Snowflakes fall in the 3D scene and move independently
+of playback:
+
+```sh
+trunk build --release --features christmas-snow
+trunk serve --open --features christmas-snow
+```
+
+Omit the feature and rebuild to disable the effect.
+
 ## License
 
 BSD-3-Clause

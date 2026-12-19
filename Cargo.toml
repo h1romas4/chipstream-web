@@ -3,6 +3,9 @@ name = "chipstream-web"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+christmas-snow = []
+
 [profile.dev]
 opt-level = 1
 

@@ -51,6 +51,8 @@ mod mute;
 mod panel;
 mod playlist;
 mod practice_button;
+#[cfg(feature = "christmas-snow")]
+mod snow;
 mod time_display;
 use background::{Background, LoadedSong, ScheduledTrack, TrackStatus, configure_ym2608_rom};
 use browser::install_controls;
@@ -180,6 +182,8 @@ fn main() {
             )
                 .chain(),
         );
+    #[cfg(feature = "christmas-snow")]
+    app.add_plugins(snow::SnowPlugin);
     app.run();
 }
 
