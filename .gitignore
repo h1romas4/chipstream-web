@@ -1,5 +1,6 @@
 /target
 /dist
+/toolchain/wasm32-unknown-unknown-libcxx-atomics/
 
 # Local Netlify folder
 .netlify
