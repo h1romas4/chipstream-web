@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A web-based VGM player with retro sound chip playback and a 3D piano roll.">
+  <meta name="theme-color" content="#02040a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ChipStream">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>ChipStream Player</title>
+  <link data-trunk rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./assets/pwa/apple-touch-icon.png">
+  <link data-trunk rel="copy-file" href="manifest.webmanifest">
+  <link data-trunk rel="copy-dir" href="assets/pwa" data-target-path="assets/pwa">
+  <link data-trunk rel="rust" data-wasm-opt="z" data-wasm-opt-params="--strip-debug">
+  <link data-trunk rel="copy-dir" href="assets/fonts" data-target-path="assets/fonts">
+  <style>
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #02040a; }
+    .loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+      gap: 20px; color: #a7b9c9; font: 14px system-ui, sans-serif; text-align: center; padding: 24px; }
+    .spinner { width: 42px; height: 42px; border: 4px solid #253b4c;
+      border-top-color: #79e3c9; border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+    canvas:focus-visible { outline: none; }
+  </style>
+</head>
+<body>
+  <div class="loading" role="status">
+    <div class="spinner" aria-hidden="true"></div>
+    <span id="loading-message">Loading chipstream...</span>
+  </div>
+  <canvas id="demo-canvas" tabindex="0" aria-label="Piano roll. Drop VGM, VGZ, MDX, XGM v1, or S98 files, then click, tap, or press Space to play. Press Space to pause. Press W, A, S, or D for sound effects.">
+    JavaScript and canvas support are required.
+  </canvas>
+  <script>
+    if (!crossOriginIsolated) {
+      document.getElementById("loading-message").textContent =
+        "Shared memory requires cross-origin isolation. Use trunk serve or configure COOP/COEP headers.";
+      document.getElementById("demo-canvas").setAttribute("data-isolation-failed", "");
+      document.querySelector(".spinner").hidden = true;
+    }
+  </script>
+</body>
+</html>

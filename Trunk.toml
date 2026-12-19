@@ -1,0 +1,12 @@
+[build]
+target = "index.html"
+release = true
+public_url = "./"
+
+[watch]
+watch = ["src", "assets", "index.html", "manifest.webmanifest", "Cargo.toml"]
+
+[serve.headers]
+cross-origin-opener-policy = "same-origin"
+cross-origin-embedder-policy = "require-corp"
+cross-origin-resource-policy = "same-site"

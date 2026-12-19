@@ -1,0 +1,171 @@
+name: Deploy ChipStream Player
+
+on:
+  workflow_dispatch:
+    inputs:
+      destination:
+        description: Deployment destination
+        type: choice
+        options:
+          - both
+          - netlify
+          - itch
+        default: both
+        required: true
+      itch_target:
+        description: itch.io target in user/game format (required for itch)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-chipstream-player
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "true"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+      CARGO_BUILD_JOBS: "2"
+      ITCH_TARGET: ${{ inputs.itch_target }}
+      DESTINATION: ${{ inputs.destination }}
+    steps:
+      - name: Validate deployment settings
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$DESTINATION" != itch ]] && [[ -z "$NETLIFY_AUTH_TOKEN" || -z "$NETLIFY_SITE_ID" ]]; then
+            echo "::error::Set the NETLIFY_AUTH_TOKEN and NETLIFY_SITE_ID secrets"
+            exit 1
+          fi
+          if [[ "$DESTINATION" != netlify ]]; then
+            if [[ ! "$ITCH_TARGET" =~ ^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+$ ]]; then
+              echo "::error::Enter the itch.io target in user/game format"
+              exit 1
+            fi
+            if [[ -z "$BUTLER_API_KEY" ]]; then
+              echo "::error::Set the BUTLER_API_KEY secret"
+              exit 1
+            fi
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Cache Rust toolchain
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.rustup/toolchains/nightly-2026-12-12-x86_64-unknown-linux-gnu
+            ~/.rustup/update-hashes/nightly-2026-12-12-x86_64-unknown-linux-gnu
+          key: rust-toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Install Rust toolchain
+        run: |
+          rustup show active-toolchain
+          rustup target list --installed
+          rustup component list --installed
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm-release-${{ hashFiles('toolchain/**') }}
+
+      - name: Cache Trunk and its tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/chipstream-web-tools
+            ~/.cache/trunk
+          key: trunk-0.22.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Install Trunk
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$HOME/.local/share/chipstream-web-tools"
+          mkdir -p "$tools"
+          if [[ ! -x "$tools/trunk" ]]; then
+            curl --fail --location --retry 3 \
+              https://github.com/trunk-rs/trunk/releases/download/v0.22.2/trunk-x86_64-unknown-linux-gnu.tar.gz \
+              --output "$RUNNER_TEMP/trunk.tar.gz"
+            echo "26fca8a9952e46cd7d8b8b9a2e2c1786c090fc14b8e10b6678ab4d0f9f1a385f  $RUNNER_TEMP/trunk.tar.gz" | sha256sum --check
+            tar -xzf "$RUNNER_TEMP/trunk.tar.gz" -C "$tools" trunk
+          fi
+          "$tools/trunk" --version
+          echo "$tools" >> "$GITHUB_PATH"
+
+      - name: Build WebAssembly release
+        run: trunk build --release --locked
+
+      - name: Prepare deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          test -f dist/assets/fonts/NotoSansJP.ttf
+          test -f dist/manifest.webmanifest
+          test -f dist/assets/pwa/apple-touch-icon.png
+          test -f dist/assets/pwa/icon-192.png
+          test -f dist/assets/pwa/icon-512.png
+          cp public/_headers dist/_headers
+          rm -f dist/.trunk-lock
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chipstream-player-web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  netlify:
+    needs: build
+    if: inputs.destination != 'itch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: chipstream-player-web
+          path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Netlify CLI
+        run: npm install --global netlify-cli@27.29.0
+      - name: Deploy to Netlify
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: netlify deploy --dir=dist --prod --no-build
+
+  itch:
+    needs: build
+    if: inputs.destination != 'netlify'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: chipstream-player-web
+          path: dist
+      - name: Install Butler
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/butler"
+          curl --fail --location --retry 3 \
+            https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default \
+            --output "$RUNNER_TEMP/butler/butler.zip"
+          unzip -q "$RUNNER_TEMP/butler/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+      - name: Deploy HTML build to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_TARGET: ${{ inputs.itch_target }}
+        run: '"$RUNNER_TEMP/butler/butler" push dist "$ITCH_TARGET:html"'
