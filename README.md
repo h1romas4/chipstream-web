@@ -34,3 +34,7 @@ Cross-Origin-Resource-Policy: same-site
 ```
 
 `trunk serve` configures these headers for local development.
+
+## License
+
+BSD-3-Clause
