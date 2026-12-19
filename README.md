@@ -43,7 +43,8 @@ cargo install --locked trunk --version 0.22.2
 trunk build --release
 ```
 
-The build is written to `dist/`. To build and serve locally instead:
+The release build runs `wasm-opt` and is written to `dist/`. To build and
+serve locally without `wasm-opt`:
 
 ```sh
 trunk serve --open
@@ -58,6 +59,7 @@ Cross-Origin-Resource-Policy: same-site
 ```
 
 `trunk serve` configures these headers for local development.
+Use `trunk serve --release` to serve an optimized release build.
 
 ### Christmas snowfall
 
