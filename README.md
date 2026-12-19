@@ -14,11 +14,29 @@ Install [Rustup](https://rustup.rs/), Clang with WebAssembly support, and
 Make sure `clang++` is on `PATH` and the project path contains no spaces.
 Rustup installs the pinned nightly toolchain, `rust-src`, and the WebAssembly target automatically.
 
-Download the atomics-enabled sysroot from the
+Download and extract the atomics-enabled sysroot from the
 [ymfm-sys v0.6.0 release](https://github.com/h1romas4/ymfm-sys/releases/tag/v0.6.0)
-and extract `wasm32-unknown-unknown-libcxx-atomics.zip` into `toolchain/`.
+from the project root.
+
+**Linux / macOS:**
+
+```sh
+curl -fL https://github.com/h1romas4/ymfm-sys/releases/download/v0.6.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz -o wasm-sysroot.tar.gz &&
+mkdir -p toolchain &&
+tar -xzf wasm-sysroot.tar.gz -C toolchain &&
+rm wasm-sysroot.tar.gz
+```
+
+**Windows (PowerShell):**
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/h1romas4/ymfm-sys/releases/download/v0.6.0/wasm32-unknown-unknown-libcxx-atomics.zip -OutFile wasm-sysroot.zip
+Expand-Archive -Path wasm-sysroot.zip -DestinationPath toolchain -Force
+Remove-Item wasm-sysroot.zip
+```
+
 The resulting directory must be `toolchain/wasm32-unknown-unknown-libcxx-atomics/`.
-The same release provides a `.tar.gz` archive and checksums.
+The release also provides checksums for both archives.
 
 ```sh
 cargo install --locked trunk --version 0.22.2
