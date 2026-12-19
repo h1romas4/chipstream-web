@@ -13,7 +13,10 @@ rustflags = [
 
 [env]
 CFLAGS_wasm32_unknown_unknown = "-matomics -mbulk-memory"
-CXX_wasm32_unknown_unknown = { value = "toolchain/wasm-cxx.sh", relative = true }
+CXX_wasm32_unknown_unknown = "clang++"
+# cc combines the underscore and hyphen variants in this order.
+CXXFLAGS_wasm32_unknown_unknown = "-D__OpenBSD__ -D__WASM32_UNKNOWN_UNKNOWN__ -matomics -mbulk-memory --sysroot"
+CXXFLAGS_wasm32-unknown-unknown = { value = "toolchain/wasm32-unknown-unknown-libcxx-atomics", relative = true }
 
 [unstable]
 build-std = ["std", "panic_abort"]
