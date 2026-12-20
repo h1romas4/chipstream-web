@@ -5184,9 +5184,9 @@ dependencies = [
 
 [[package]]
 name = "soundlog"
-version = "0.22.0"
+version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d88eb424992f3806ebe1028f2f6746749edd044d7b458e03c19cea34cf633328"
+checksum = "3a77f14615c8e6e4c0337bb0f384512207b234924b790cf88cb7e40f1d43bc38"
 
 [[package]]
 name = "spin"
