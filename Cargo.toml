@@ -20,7 +20,7 @@ strip = "debuginfo"
 
 [dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui_bevy_render", "bevy_ui_widgets", "ui_picking"] }
-chipstream = { version = "0.9.0", features = [
+chipstream = { version = "0.10.0", features = [
     "ay8910",
     "c140",
     "c352",
@@ -55,7 +55,7 @@ chipstream = { version = "0.9.0", features = [
     "ymf271",
     "ymz280b",
 ] }
-chipstream-bevy = { version = "0.3.0", features = ["mdx", "xgm", "s98"] }
+chipstream-bevy = { version = "0.4.0", features = ["mdx", "xgm", "s98"] }
 flate2 = "1"
 futures = "0.3"
 js-sys = "0.3"
