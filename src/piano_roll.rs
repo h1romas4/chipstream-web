@@ -282,6 +282,12 @@ impl Preview {
                     *clock
                 };
                 stream.track_state_with(*instance, chip::state::Ay8910State::new(clock));
+            } else if format == SongFormat::Vgm && *chip == Chip::NesApu {
+                use chip::state::ChipState;
+                let mut state = chip::state::NesApuState::new(*clock);
+                // Match the VGM sequencer's initial channel-enable compatibility.
+                let _ = state.on_register_write(0x15, 0x0f);
+                stream.track_state_with(*instance, state);
             }
         }
         let has_pitched_chip = !instances.0.is_empty();
@@ -1211,6 +1217,56 @@ mod tests {
                 "fixture {index}: {:?}",
                 snapshot.notes
             );
+        }
+    }
+
+    #[test]
+    fn preview_initializes_nes_channels_and_honors_explicit_writes() {
+        use soundlog::{
+            chip::NesApuSpec,
+            vgm::{VgmBuilder, command::WaitSamples},
+        };
+
+        for instance in [Instance::Primary, Instance::Secondary] {
+            for initially_disabled in [false, true] {
+                let mut builder = VgmBuilder::new();
+                builder.register_chip(Chip::NesApu, Instance::Primary, 1_789_773);
+                if instance == Instance::Secondary {
+                    builder.register_chip(Chip::NesApu, Instance::Secondary, 1_789_773);
+                }
+                let write = |builder: &mut VgmBuilder, register, value| {
+                    builder.add_chip_write(instance, NesApuSpec { register, value });
+                };
+                if initially_disabled {
+                    write(&mut builder, 0x15, 0);
+                }
+                write(&mut builder, 2, 0xfd);
+                write(&mut builder, 3, 0);
+                builder.add_vgm_command(WaitSamples(4410));
+                if initially_disabled {
+                    write(&mut builder, 0x15, 1);
+                }
+                builder.add_vgm_command(WaitSamples(4410));
+                write(&mut builder, 0x15, 0);
+                builder.add_vgm_command(WaitSamples(100));
+                let data = Vec::<u8>::try_from(builder.finalize()).unwrap();
+
+                let mut preview = Preview::new(&data, 44_100).unwrap();
+                let early = preview.scan(0, 1000).unwrap();
+                assert_eq!(
+                    early.notes.len(),
+                    usize::from(!initially_disabled),
+                    "{instance:?}, initially_disabled={initially_disabled}"
+                );
+                let snapshot = preview.scan(0, 44_100).unwrap();
+                assert_eq!(snapshot.notes.len(), 1);
+                let note = &snapshot.notes[0];
+                assert_eq!(note.pitch, 69);
+                assert_eq!(note.channel, 0);
+                assert_eq!(note.lane, u16::from(instance as u8) * 6);
+                assert_eq!(note.start, if initially_disabled { 4410 } else { 0 });
+                assert_eq!(note.end, Some(8820));
+            }
         }
     }
 
