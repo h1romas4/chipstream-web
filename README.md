@@ -9,7 +9,7 @@ A Bevy/WebAssembly example using [chipstream-bevy](https://github.com/h1romas4/c
 ## Build
 
 Install [Rustup](https://rustup.rs/), Clang with WebAssembly support, and
-[Trunk](https://trunkrs.dev/).
+[Trunk](https://trunk-rs.github.io/trunk/).
 
 Make sure `clang++` is on `PATH` and the project path contains no spaces.
 Rustup installs the pinned nightly toolchain, `rust-src`, and the WebAssembly target automatically.
