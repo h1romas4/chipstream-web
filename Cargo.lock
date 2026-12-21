@@ -2169,9 +2169,9 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chipstream"
-version = "0.10.0"
+version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a357b4decdb61ed4f901d5816ebec7dbccc705e254fc6a78f4ecd7a405ee313f"
+checksum = "c44e00ec1be85d277a76a31faf0a8c7d49d1d5a0b14261ac0d6b8873c16fe20b"
 dependencies = [
  "soundlog",
  "ymfm-sys",
@@ -2179,9 +2179,9 @@ dependencies = [
 
 [[package]]
 name = "chipstream-bevy"
-version = "0.4.0"
+version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e8e444a3d2564b04896332322121a4b9cee29e7a353a0f20c397bbf4bfffcb3e"
+checksum = "1cac04e9bb7267ea1fe49531dc6964f3d720909d3e726d076bd20aecf588bc46"
 dependencies = [
  "bevy",
  "chipstream",
@@ -5184,9 +5184,9 @@ dependencies = [
 
 [[package]]
 name = "soundlog"
-version = "0.22.1"
+version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a77f14615c8e6e4c0337bb0f384512207b234924b790cf88cb7e40f1d43bc38"
+checksum = "eb514089c2fc561dc148adc5a77a37859ad0380948a9c0f38f3ea763a3716569"
 
 [[package]]
 name = "spin"

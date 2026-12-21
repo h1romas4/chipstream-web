@@ -44,6 +44,7 @@ pub const PLAYBACK_OPTIONS: VgmSequencerOptions = VgmSequencerOptions {
     playback: PlaybackOptions {
         loop_count: Some(2),
         fadeout: Some(Duration::from_secs(FADEOUT_SECONDS)),
+        max_document_commands: Some(soundlog::DEFAULT_MAX_DOCUMENT_COMMANDS),
     },
     loop_base: Some(LOOP_BASE),
     loop_modifier: Some(LOOP_MODIFIER),
