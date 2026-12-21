@@ -23,7 +23,7 @@ use crate::{
     song::{SongFormat, mdx_options, mdx_package, song_header_with_format},
 };
 
-const MAX_NOTES: usize = 4096;
+const MAX_NOTES: usize = 8192;
 const MAX_PENDING: usize = 8192;
 const VGM_SAMPLE_RATE: u64 = 44_100;
 
@@ -1414,6 +1414,20 @@ mod tests {
         roll.mark_incomplete();
         roll.push(key_on(1, 0, 440.0));
         roll.advance(1, 100);
+        assert!(roll.incomplete());
+        assert_eq!(roll.notes().count(), 0);
+    }
+
+    #[test]
+    fn retains_8192_notes_and_invalidates_on_overflow() {
+        let mut roll = PianoRoll::default();
+        for frame in 0..8192 {
+            roll.record(key_on(frame, 0, 440.0));
+        }
+        assert!(!roll.incomplete());
+        assert_eq!(roll.notes().count(), 8192);
+
+        roll.record(key_on(8192, 0, 440.0));
         assert!(roll.incomplete());
         assert_eq!(roll.notes().count(), 0);
     }
