@@ -1,10 +1,15 @@
 //! World-space snowfall and a winter night sky around the piano roll.
 
 use bevy::{
-    asset::RenderAssetUsages,
+    asset::{RenderAssetUsages, embedded_asset},
     light::NotShadowCaster,
-    mesh::{Indices, PrimitiveTopology, VertexAttributeValues},
+    mesh::{Indices, MeshVertexBufferLayoutRef, PrimitiveTopology},
+    pbr::{MaterialPipeline, MaterialPipelineKey},
     prelude::*,
+    render::render_resource::{
+        AsBindGroup, RenderPipelineDescriptor, SpecializedMeshPipelineError,
+    },
+    shader::ShaderRef,
 };
 
 use crate::camera::{RollCamera, fit_camera};
@@ -22,8 +27,29 @@ pub struct SnowPlugin;
 
 impl Plugin for SnowPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (setup, setup_sky))
+        embedded_asset!(app, "winter_sky.wesl");
+        app.add_plugins(MaterialPlugin::<SkyMaterial>::default())
+            .add_systems(Startup, (setup, setup_sky))
             .add_systems(Update, (animate, center_sky.after(fit_camera)));
+    }
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Debug, Clone)]
+struct SkyMaterial {}
+
+impl Material for SkyMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://chipstream_web/winter_sky.wesl".into()
+    }
+
+    fn specialize(
+        _pipeline: &MaterialPipeline,
+        descriptor: &mut RenderPipelineDescriptor,
+        _layout: &MeshVertexBufferLayoutRef,
+        _key: MaterialPipelineKey<Self>,
+    ) -> Result<(), SpecializedMeshPipelineError> {
+        descriptor.primitive.cull_mode = None;
+        Ok(())
     }
 }
 
@@ -49,49 +75,16 @@ fn fraction(index: u32, salt: u32) -> f32 {
     (value ^ (value >> 16)) as f32 / u32::MAX as f32
 }
 
-/// Create a softly colored sky sphere and a single mesh of distant stars.
+/// Create an animated sky sphere and a single mesh of distant stars.
 fn setup_sky(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut sky_materials: ResMut<Assets<SkyMaterial>>,
 ) {
-    let mut sky = Sphere::new(SKY_RADIUS).mesh().uv(64, 32);
-    let Some(VertexAttributeValues::Float32x3(positions)) = sky.attribute(Mesh::ATTRIBUTE_POSITION)
-    else {
-        panic!("sky sphere must contain 3D positions");
-    };
-    let colors: Vec<[f32; 4]> = positions
-        .iter()
-        .map(|&position| {
-            let direction = Vec3::from_array(position).normalize();
-            let band = (1.0
-                - (direction.y * 0.75 + direction.x * 0.28 + direction.z * 0.12 + 0.35).abs()
-                    * 2.2)
-                .max(0.0)
-                .powi(3);
-            let variation = 0.65
-                + 0.35
-                    * (direction.x * 9.0 + direction.z * 6.0 + direction.y * 4.0)
-                        .sin()
-                        .powi(2);
-            let color = Color::srgb(
-                0.035 + band * variation * 0.10,
-                0.045 + band * variation * 0.075,
-                0.11 + band * variation * 0.20,
-            )
-            .to_linear();
-            [color.red, color.green, color.blue, 1.0]
-        })
-        .collect();
-    sky.insert_attribute(Mesh::ATTRIBUTE_COLOR, colors);
-    let sky_material = materials.add(StandardMaterial {
-        unlit: true,
-        cull_mode: None,
-        ..default()
-    });
     commands.spawn((
-        Mesh3d(meshes.add(sky)),
-        MeshMaterial3d(sky_material),
+        Mesh3d(meshes.add(Sphere::new(SKY_RADIUS).mesh().uv(64, 32))),
+        MeshMaterial3d(sky_materials.add(SkyMaterial {})),
         Sky,
         NotShadowCaster,
         Pickable::IGNORE,
@@ -110,12 +103,12 @@ fn setup_sky(
         let right = direction.any_orthonormal_vector();
         let up = direction.cross(right);
         let center = direction * (SKY_RADIUS - 1.0);
-        let size = 0.22 + fraction(index, 12).powi(3) * 0.26;
-        let brightness = 0.19 + fraction(index, 13) * 0.18;
-        let color = if fraction(index, 14) < 0.1 {
-            Color::srgb(brightness, brightness * 0.10, brightness * 0.08)
+        let size = 0.16 + fraction(index, 12).powi(4) * 0.38;
+        let brightness = 0.50 + fraction(index, 13) * 0.50;
+        let color = if fraction(index, 14) < 0.8 {
+            Color::srgb(brightness, brightness * 0.80, brightness * 0.38)
         } else {
-            Color::srgb(brightness * 0.08, brightness * 0.26, brightness)
+            Color::srgb(brightness * 0.68, brightness * 0.79, brightness)
         }
         .to_linear();
         for segment in 0..STAR_SEGMENTS {

@@ -63,16 +63,14 @@ Use `trunk serve --release` to serve an optimized release build.
 
 ### Christmas snowfall
 
-The winter scene is disabled by default. To enable it, build or serve with the
-`christmas-snow` feature. Snowflakes fall through the 3D scene against a starry
-night sky and move independently of playback:
+The `christmas-snow` feature is enabled by default. Snowflakes fall through the
+3D scene against a starry night sky with slowly drifting clouds, independently
+of playback. To disable the winter scene, build or serve without default features:
 
 ```sh
-trunk build --release --features christmas-snow
-trunk serve --open --features christmas-snow
+trunk build --release --no-default-features
+trunk serve --open --no-default-features
 ```
-
-Omit the feature and rebuild to disable the effect.
 
 ## License
 
