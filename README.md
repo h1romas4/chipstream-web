@@ -35,6 +35,16 @@ Expand-Archive -Path wasm-sysroot.zip -DestinationPath toolchain -Force
 Remove-Item wasm-sysroot.zip
 ```
 
+```powershell
+winget install CLANG.CLANG
+$llvm = "C:\Program Files\LLVM\bin"
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if ($userPath -notlike "*$llvm*") {
+    [Environment]::SetEnvironmentVariable("Path", "$userPath;$llvm", "User")
+}
+$env:Path += ";$llvm"
+```
+
 The resulting directory must be `toolchain/wasm32-unknown-unknown-libcxx-atomics/`.
 The release also provides checksums for both archives.
 
