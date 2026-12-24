@@ -12,7 +12,7 @@ use chipstream_web::sfx;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{DragEvent, HtmlElement, KeyboardEvent, MouseEvent};
 
-use crate::{Controls, input};
+use crate::{Controls, input, playlist::dropped_file_kind};
 
 /// Install the canvas, keyboard, and file-drop event handlers.
 ///
@@ -221,7 +221,12 @@ fn install_file_drop(document: &web_sys::Document, controls: Rc<Controls>) -> Re
                 *controls.error.borrow_mut() = Some("Could not read the dropped file list".into());
                 return;
             };
-            dropped.push(file);
+            if dropped_file_kind(&file.name()).is_some() {
+                dropped.push(file);
+            }
+        }
+        if dropped.is_empty() {
+            return;
         }
         controls
             .file_generation

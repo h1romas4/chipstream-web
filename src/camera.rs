@@ -233,7 +233,7 @@ pub(super) fn fit_camera(
             (motion.enabled || practice_changed || acquired_range).then_some(CameraTransition {
                 from: *camera,
                 elapsed: 0.0,
-                animate_when_paused: practice_changed || acquired_range,
+                animate_when_paused: practice_changed || acquired_range || motion.reset_requested,
             });
         motion.reset_requested = false;
     }

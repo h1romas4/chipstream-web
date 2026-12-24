@@ -2,6 +2,32 @@
 
 use std::collections::VecDeque;
 
+pub(crate) const YM2608_ROM_NAME: &str = "ym2608_adpcm_rom.bin";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DroppedFileKind {
+    Song,
+    Pdx,
+    RhythmRom,
+}
+
+pub(crate) fn dropped_file_kind(name: &str) -> Option<DroppedFileKind> {
+    if name.eq_ignore_ascii_case(YM2608_ROM_NAME) {
+        return Some(DroppedFileKind::RhythmRom);
+    }
+    let (_, extension) = name.rsplit_once('.')?;
+    if ["vgm", "vgz", "mdx", "xgm", "s98"]
+        .iter()
+        .any(|supported| extension.eq_ignore_ascii_case(supported))
+    {
+        Some(DroppedFileKind::Song)
+    } else if extension.eq_ignore_ascii_case("pdx") {
+        Some(DroppedFileKind::Pdx)
+    } else {
+        None
+    }
+}
+
 /// Keep the latest decoder-started track and any later scheduled tracks.
 ///
 /// Entries without an origin are retained. Frame comparisons use wrapping
@@ -89,6 +115,15 @@ impl<T> Playlist<T> {
         self.advance_to(self.index + 1)
     }
 
+    /// Return to the first entry after completing a multi-song playlist.
+    pub(crate) fn rewind(&mut self) -> Option<&T> {
+        if self.index == 0 {
+            return None;
+        }
+        self.index = 0;
+        Some(self.current())
+    }
+
     pub(crate) fn position(&self) -> String {
         format!("{}/{}", self.index + 1, self.files.len())
     }
@@ -130,6 +165,33 @@ mod tests {
         assert_eq!(playlist.advance_to(1), None);
         assert_eq!(playlist.advance_to(4), None);
         assert_eq!(playlist.current(), &3);
+    }
+
+    #[test]
+    fn rewind_prepares_the_first_song_and_restores_next_navigation() {
+        let mut playlist = Playlist::new(vec!["first", "second", "third"]).unwrap();
+        assert_eq!(playlist.rewind(), None);
+        assert_eq!(playlist.advance_to(2), Some(&"third"));
+        assert_eq!(playlist.rewind(), Some(&"first"));
+        assert_eq!(playlist.position(), "1/3");
+        assert_eq!(playlist.next(), Some(&"second"));
+        assert_eq!(playlist.remaining(), &["second", "third"]);
+        assert_eq!(playlist.rewind(), None);
+    }
+
+    #[test]
+    fn classifies_supported_files_without_accepting_other_extensions() {
+        for name in ["a.VGM", "b.vgz", "c.Mdx", "d.xgm", "e.S98"] {
+            assert_eq!(dropped_file_kind(name), Some(DroppedFileKind::Song));
+        }
+        assert_eq!(dropped_file_kind("bank.PDX"), Some(DroppedFileKind::Pdx));
+        assert_eq!(
+            dropped_file_kind("YM2608_ADPCM_ROM.BIN"),
+            Some(DroppedFileKind::RhythmRom)
+        );
+        for name in ["notes.txt", "song.vgm.bak", "song", "pdx", "other.bin", ""] {
+            assert_eq!(dropped_file_kind(name), None);
+        }
     }
 
     #[test]

@@ -60,7 +60,7 @@ use browser::install_controls;
 use camera::{CameraMotion, RollCamera, fit_camera};
 use gain::{GainPart, GainValues};
 use loading::{display_metadata, load_song, poll_duration, read_song, start_analysis};
-use playlist::Playlist;
+use playlist::{DroppedFileKind, Playlist, YM2608_ROM_NAME, dropped_file_kind};
 
 /// Initialize browser audio, application state, and the Bevy scene.
 fn main() {
@@ -194,8 +194,6 @@ fn main() {
 
 /// Demo song loaded before the user drops any files.
 const SONG: &[u8] = include_bytes!("../assets/vgm/nanodrive-theme.vgm");
-/// Optional companion ROM recognized among dropped files.
-const YM2608_ROM_NAME: &str = "ym2608_adpcm_rom.bin";
 /// Maximum accepted size of a dropped rhythm ROM.
 const MAX_YM2608_ROM_BYTES: u64 = 64 * 1024 * 1024;
 /// Inclusive MIDI pitch range displayed on the keyboard.
@@ -1545,12 +1543,9 @@ fn update_playback(
             );
             return;
         }
-        let (pdx_files, songs): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| {
-            file.name()
-                .rsplit('.')
-                .next()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("pdx"))
-        });
+        let (pdx_files, songs): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .partition(|file| dropped_file_kind(&file.name()) == Some(DroppedFileKind::Pdx));
         let Some(playlist) = Playlist::new(songs) else {
             fail(
                 &mut player,
@@ -2187,23 +2182,42 @@ fn update_playback(
                     break;
                 }
             }
-            let Some(song) = player.song.clone() else {
-                fail(&mut player, "Song data is unavailable".into());
-                return;
-            };
-            let analysis = match start_analysis(song) {
-                Ok(analysis) => analysis,
-                Err(error) => {
-                    fail(&mut player, error);
-                    return;
-                }
-            };
             player.controls.enabled.set(false);
             player.origin_ready.store(false, Ordering::Release);
             player.notes.clear();
-            player.analysis = Some(analysis);
             player.state = SongState::Finished;
             player.controls.ended.set(true);
+            let first = player.playlist.as_mut().and_then(Playlist::rewind).cloned();
+            if let Some(first) = first {
+                if let Err(error) = clear_next(&mut player, &chipstream) {
+                    fail(&mut player, error);
+                    return;
+                }
+                player.controls.has_next.set(true);
+                player.controls.next_requested.set(false);
+                player.auto_start = false;
+                player.title = first.name();
+                player.composer = None;
+                read_playlist_file(
+                    &player.controls,
+                    first,
+                    player.pdx_files.clone(),
+                    player.ym2608_rom_file.clone(),
+                );
+                read_next_file(&mut player);
+            } else {
+                let Some(song) = player.song.clone() else {
+                    fail(&mut player, "Song data is unavailable".into());
+                    return;
+                };
+                match start_analysis(song) {
+                    Ok(analysis) => player.analysis = Some(analysis),
+                    Err(error) => {
+                        fail(&mut player, error);
+                        return;
+                    }
+                }
+            }
             break;
         } else {
             break;
