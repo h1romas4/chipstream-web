@@ -15,7 +15,7 @@ use bevy::{
 use crate::camera::{RollCamera, fit_camera};
 
 /// Number of reusable snowflakes in the scene.
-const FLAKE_COUNT: u32 = 1_500;
+const FLAKE_COUNT: u32 = 1_000;
 const MIN_Y: f32 = -2.0;
 const MAX_Y: f32 = 28.0;
 const SKY_RADIUS: f32 = 200.0;

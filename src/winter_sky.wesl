@@ -35,8 +35,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let clouds = noise(position) * 0.50
         + noise(position * 2.07 + 8.3) * 0.35
         + noise(position * 4.11 + 19.7) * 0.15;
-    let density = smoothstep(0.38, 0.72, clouds);
-    let dark_blue = vec3<f32>(0.002, 0.006, 0.022);
-    let cloud_blue = vec3<f32>(0.018, 0.047, 0.110);
+    let density = smoothstep(0.55, 0.75, clouds);
+    let dark_blue = vec3<f32>(0.00075, 0.00225, 0.00825);
+    let cloud_blue = vec3<f32>(0.00675, 0.0175, 0.04125);
     return vec4<f32>(mix(dark_blue, cloud_blue, density), 1.0);
 }
