@@ -1,0 +1,5 @@
+{
+  "name": "ChipStream Web",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "postCreateCommand": "npm install --prefix \"$HOME/.local/share/chipstream-playwright\" playwright@1.66.1 && sudo -A env \"PATH=$PATH\" \"$HOME/.local/share/chipstream-playwright/node_modules/.bin/playwright\" install-deps chromium && \"$HOME/.local/share/chipstream-playwright/node_modules/.bin/playwright\" install chromium"
+}

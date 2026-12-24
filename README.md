@@ -71,6 +71,20 @@ Cross-Origin-Resource-Policy: same-site
 `trunk serve` configures these headers for local development.
 Use `trunk serve --release` to serve an optimized release build.
 
+### Browser automation in Codespaces
+
+The development container installs Playwright and Chromium for headless browser
+automation. Rebuild an existing codespace to apply the configuration. The
+Playwright Node.js module is available by setting:
+
+```sh
+export NODE_PATH="$HOME/.local/share/chipstream-playwright/node_modules"
+```
+
+With `trunk serve --release` running, Playwright can access the application at
+`http://127.0.0.1:8080/` from inside the codespace. The Simple Browser may not
+provide the cross-origin isolation required by the application.
+
 ### Christmas snowfall
 
 The `christmas-snow` feature is enabled by default. Snowflakes fall through the
