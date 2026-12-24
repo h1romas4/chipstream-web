@@ -8,16 +8,16 @@ use std::rc::Rc;
 
 use bevy::prelude::Vec2;
 use chipstream_bevy::WebAudio;
-use chipstream_web::{practice, sfx};
+use chipstream_web::sfx;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{DragEvent, HtmlElement, KeyboardEvent, MouseEvent};
 
-use crate::Controls;
+use crate::{Controls, input};
 
 /// Install the canvas, keyboard, and file-drop event handlers.
 ///
-/// Panel and practice-button hit areas take precedence over canvas playback
-/// gestures. Keyboard focus on the panel also suppresses playback shortcuts.
+/// The start prompt takes precedence over the panel and practice button.
+/// Keyboard focus on the panel suppresses playback shortcuts.
 pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Result<(), String> {
     let document = web_sys::window()
         .and_then(|window| window.document())
@@ -33,6 +33,7 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
     let on_pointer = Closure::<dyn FnMut(web_sys::Event)>::new({
         let audio = audio.clone();
         let controls = controls.clone();
+        let canvas = canvas.clone();
         move |event: web_sys::Event| {
             let Some(pointer) = event.dyn_ref::<MouseEvent>() else {
                 let error = "Unexpected canvas pointer event";
@@ -41,35 +42,51 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
                 return;
             };
             let position = Vec2::new(pointer.client_x() as f32, pointer.client_y() as f32);
-            if controls.mute.borrow().focused().is_some()
-                && controls
-                    .practice_tap_area
-                    .get()
-                    .is_some_and(|(center, radius)| {
-                        practice::tap_area_contains(center, radius, position)
-                    })
-            {
-                event.prevent_default();
-                event.stop_immediate_propagation();
-                if pointer.button() == 0 {
-                    start_effect_audio(&audio, &controls);
-                    controls.practice_tap.set(true);
+            let start_bounds =
+                (!controls.started.get() && controls.enabled.get() && !controls.loading_file.get())
+                    .then(|| controls.start_bounds.get())
+                    .flatten();
+            let practice_area = controls
+                .mute
+                .borrow()
+                .focused()
+                .is_some()
+                .then(|| controls.practice_tap_area.get())
+                .flatten();
+            match input::pointer_target(
+                position,
+                start_bounds,
+                practice_area,
+                controls.panel_bounds.get(),
+            ) {
+                input::PointerTarget::Start => {
+                    event.prevent_default();
+                    event.stop_immediate_propagation();
+                    if pointer.button() == 0 {
+                        if let Err(error) = canvas.focus() {
+                            web_sys::console::error_1(&error);
+                        }
+                        controls.panel_has_focus.set(false);
+                        controls.clear_panel_focus.set(true);
+                        toggle_audio(&audio, &controls);
+                    }
+                    return;
                 }
-                return;
-            }
-            if controls
-                .panel_bounds
-                .get()
-                .is_some_and(|rect| rect.contains(position))
-            {
-                return;
+                input::PointerTarget::Practice => {
+                    event.prevent_default();
+                    event.stop_immediate_propagation();
+                    if pointer.button() == 0 {
+                        start_effect_audio(&audio, &controls);
+                        controls.practice_tap.set(true);
+                    }
+                    return;
+                }
+                input::PointerTarget::Panel => return,
+                input::PointerTarget::Scene => {}
             }
             controls.panel_has_focus.set(false);
             controls.clear_panel_focus.set(true);
-            if controls.mute.borrow().focused().is_none()
-                || !controls.running.get()
-                || controls.ended.get()
-            {
+            if input::pointer_starts_or_resumes(controls.running.get(), controls.ended.get()) {
                 toggle_audio(&audio, &controls);
             }
             start_effect_audio(&audio, &controls);
@@ -89,7 +106,7 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
             if matches!(event.code().as_str(), "KeyW" | "KeyA" | "KeyS" | "KeyD") {
                 start_effect_audio(&audio, &controls);
             }
-            if matches!(event.key().as_str(), " " | "Enter") {
+            if event.code() == "Space" {
                 event.prevent_default();
                 if !controls.panel_has_focus.get() {
                     toggle_audio(&audio, &controls);

@@ -45,6 +45,7 @@ mod background;
 mod browser;
 mod camera;
 mod gain;
+mod input;
 mod lane_layout;
 mod loading;
 mod mute;
@@ -167,6 +168,10 @@ fn main() {
         .add_systems(Startup, (setup, setup_effects))
         .add_systems(PreUpdate, update_effects.after(InputSystems))
         .add_systems(
+            PostUpdate,
+            update_start_bounds.after(bevy::ui::UiSystems::Layout),
+        )
+        .add_systems(
             Update,
             (
                 effect_events,
@@ -262,6 +267,8 @@ struct Controls {
     mute_error: Cell<bool>,
     /// Panel bounds used to exclude UI gestures from playback controls.
     panel_bounds: Cell<Option<Rect>>,
+    /// Bounds of the visible start prompt, which takes precedence over the panel.
+    start_bounds: Cell<Option<Rect>>,
     /// Whether keyboard focus belongs to the panel.
     panel_has_focus: Cell<bool>,
     /// Request to clear panel keyboard focus.
@@ -643,9 +650,9 @@ struct TimeText;
 #[derive(Component)]
 struct StartMarker;
 
-/// Marker for the central play prompt.
+/// Marker for the animated icon in the central play prompt.
 #[derive(Component)]
-struct StartPrompt;
+struct StartIcon;
 
 /// Rebuild the list of gain controls from the song's chip instances.
 fn set_gain_chips(controls: &Controls, header: &soundlog::vgm::VgmHeader) -> Result<(), String> {
@@ -944,25 +951,6 @@ fn setup(
         RollCamera,
     ));
     commands.spawn((
-        Mesh3d(meshes.add(Extrusion::new(
-            Triangle2d::new(
-                Vec2::new(-1.0, -1.2),
-                Vec2::new(1.0, 0.0),
-                Vec2::new(-1.0, 1.2),
-            ),
-            0.25,
-        ))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.25, 0.95, 0.85),
-            emissive: LinearRgba::new(0.6, 3.0, 2.2, 1.0),
-            ..default()
-        })),
-        Transform::default(),
-        Visibility::Hidden,
-        StartMarker,
-        NotShadowCaster,
-    ));
-    commands.spawn((
         DirectionalLight {
             illuminance: 12_000.0,
             shadow_maps_enabled: true,
@@ -1048,15 +1036,33 @@ fn setup(
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: percent(61),
-                width: percent(100),
+                left: percent(50),
+                top: percent(50),
+                width: px(200),
+                height: px(180),
+                flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
                 display: Display::None,
                 ..default()
             },
-            StartPrompt,
+            UiTransform::from_xy(px(-100), px(-75)),
+            GlobalZIndex(30),
+            Pickable::IGNORE,
+            StartMarker,
         ))
         .with_children(|parent| {
+            parent.spawn((
+                Text::new("▶"),
+                TextFont {
+                    font_size: 100.0.into(),
+                    ..default()
+                }
+                .with_font(metadata_font.clone()),
+                TextColor(Color::srgb(0.65, 1.0, 0.90)),
+                Pickable::IGNORE,
+                StartIcon,
+            ));
             parent.spawn((
                 Text::new("CLICK / TAP TO PLAY"),
                 TextFont {
@@ -1064,6 +1070,7 @@ fn setup(
                     ..default()
                 },
                 TextColor(Color::srgb(0.80, 1.0, 0.96)),
+                Pickable::IGNORE,
             ));
         });
     commands
@@ -1161,46 +1168,39 @@ fn show_start_prompt(state: SongState, controls: &Controls) -> bool {
 fn update_start_prompt(
     player: NonSend<Player>,
     time: Res<Time>,
-    camera: Query<&Transform, (With<RollCamera>, Without<StartMarker>)>,
-    mut marker: Query<
-        (
-            &mut Transform,
-            &mut Visibility,
-            &MeshMaterial3d<StandardMaterial>,
-        ),
-        (With<StartMarker>, Without<RollCamera>),
-    >,
-    mut prompt: Query<&mut Node, With<StartPrompt>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut marker: Query<&mut Node, With<StartMarker>>,
+    mut icon: Query<&mut TextColor, With<StartIcon>>,
 ) {
     let visible = show_start_prompt(player.state, &player.controls);
-    for mut node in &mut prompt {
+    for mut node in &mut marker {
         node.display = if visible {
             Display::Flex
         } else {
             Display::None
         };
     }
-    let Ok(camera) = camera.single() else {
-        return;
-    };
-    for (mut transform, mut visibility, material) in &mut marker {
-        *visibility = if visible {
-            Visibility::Visible
-        } else {
-            Visibility::Hidden
-        };
-        if visible {
-            // Keep the marker in front of the keyboard during close camera shots.
-            transform.translation = camera.transform_point(Vec3::new(0.0, 0.0, -1.0));
-            transform.rotation = camera.rotation;
-            transform.scale = Vec3::splat(1.0 / 15.0);
-            if let Some(mut material) = materials.get_mut(&material.0) {
-                let glow = 2.2 + 0.8 * (time.elapsed_secs() * 2.0).sin();
-                material.emissive = LinearRgba::new(glow * 0.25, glow, glow * 0.75, 1.0);
-            }
-        }
+    for mut color in &mut icon {
+        let alpha = 0.85 + 0.15 * (time.elapsed_secs() * 2.0).sin();
+        color.0 = Color::srgba(0.65, 1.0, 0.90, alpha);
     }
+}
+
+/// Publish the visible start prompt's logical-screen hit area.
+fn update_start_bounds(
+    player: NonSend<Player>,
+    marker: Query<(&ComputedNode, &UiGlobalTransform), With<StartMarker>>,
+) {
+    let bounds = if show_start_prompt(player.state, &player.controls) {
+        marker.single().ok().and_then(|(node, transform)| {
+            let scale = node.inverse_scale_factor();
+            let size = node.size() * scale;
+            (size.x > 0.0 && size.y > 0.0)
+                .then_some(Rect::from_center_size(transform.translation * scale, size))
+        })
+    } else {
+        None
+    };
+    player.controls.start_bounds.set(bounds);
 }
 
 /// Match practice input against the focused lane's nearest note.
@@ -2409,10 +2409,7 @@ fn update_playback(
         SongState::Finished => {
             "PLAY AGAIN  /  Click, tap, or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98"
         }
-        _ if player.controls.running.get() && player.controls.mute.borrow().focused().is_some() => {
-            "PAUSE  /  Press Space or Enter"
-        }
-        _ if player.controls.running.get() => "PAUSE  /  Click, tap, or press Space",
+        _ if player.controls.running.get() => "PAUSE  /  Press Space",
         _ if player.controls.started.get() => "RESUME  /  Click, tap, or press Space",
         _ => "PLAY  /  Click, tap, or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98",
     };

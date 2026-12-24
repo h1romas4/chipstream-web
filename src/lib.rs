@@ -12,6 +12,8 @@ mod background;
 #[cfg(test)]
 mod gain;
 #[cfg(test)]
+mod input;
+#[cfg(test)]
 mod lane_layout;
 #[cfg(test)]
 mod mute;
