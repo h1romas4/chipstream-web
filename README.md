@@ -73,9 +73,11 @@ Use `trunk serve --release` to serve an optimized release build.
 
 ### Browser automation in Codespaces
 
-The development container installs Playwright and Chromium for headless browser
-automation. Rebuild an existing codespace to apply the configuration. The
-Playwright Node.js module is available by setting:
+The Ubuntu 24.04 development container installs the pinned Rust toolchain,
+Trunk, the WebAssembly C++ sysroot, Playwright, and Chromium. Rebuild an
+existing codespace to apply the configuration. Cargo's cache and build outputs
+are placed under `/tmp` to save workspace storage; they may need to be rebuilt
+after a container restart. The Playwright Node.js module is available by setting:
 
 ```sh
 export NODE_PATH="$HOME/.local/share/chipstream-playwright/node_modules"

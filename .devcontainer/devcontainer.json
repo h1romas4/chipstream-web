@@ -1,5 +1,15 @@
 {
   "name": "ChipStream Web",
-  "image": "mcr.microsoft.com/devcontainers/universal:2",
-  "postCreateCommand": "npm install --prefix \"$HOME/.local/share/chipstream-playwright\" playwright@1.66.1 && sudo -A env \"PATH=$PATH\" \"$HOME/.local/share/chipstream-playwright/node_modules/.bin/playwright\" install-deps chromium && \"$HOME/.local/share/chipstream-playwright/node_modules/.bin/playwright\" install chromium"
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:2.1": {}
+  },
+  "remoteUser": "vscode",
+  "remoteEnv": {
+    "CARGO_HOME": "/tmp/chipstream-web-cargo",
+    "CARGO_TARGET_DIR": "/tmp/chipstream-web-target",
+    "PATH": "${containerEnv:PATH}:/home/vscode/.local/share/chipstream-web-tools/bin"
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "waitFor": "postCreateCommand"
 }
