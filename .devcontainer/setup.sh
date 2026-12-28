@@ -9,7 +9,7 @@ sysroot_archive="$(mktemp)"
 trap 'rm -f "$rustup_init" "$trunk_archive" "$sysroot_archive"' EXIT
 
 sudo -A apt-get update
-sudo -A apt-get install -y clang lld pkg-config libssl-dev
+sudo -A apt-get install -y clang git-lfs lld pkg-config libssl-dev
 
 curl --fail --location --retry 3 https://sh.rustup.rs --output "$rustup_init"
 CARGO_HOME="$tools" sh "$rustup_init" -y --no-modify-path --default-toolchain none
