@@ -57,10 +57,10 @@ jobs:
             fi
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Cache Rust toolchain
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.rustup/toolchains/nightly-2026-12-12-x86_64-unknown-linux-gnu
@@ -89,7 +89,7 @@ jobs:
           key: wasm-release-ymfm-sys-v0.6.0-8cc10f5f
 
       - name: Cache Trunk and its tools
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.local/share/chipstream-web-tools
@@ -128,7 +128,7 @@ jobs:
           cp public/_headers dist/_headers
           rm -f dist/.trunk-lock
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: chipstream-player-web
           path: dist/
@@ -140,11 +140,12 @@ jobs:
     if: inputs.destination != 'itch'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: chipstream-player-web
           path: dist
-      - uses: actions/setup-node@v4
+          digest-mismatch: warn
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Install Netlify CLI
@@ -160,10 +161,11 @@ jobs:
     if: inputs.destination != 'netlify'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: chipstream-player-web
           path: dist
+          digest-mismatch: warn
       - name: Install Butler
         shell: bash
         run: |
