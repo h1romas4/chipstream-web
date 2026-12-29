@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ChipStream Player
+Comment=Play chip music with a 3D piano roll
+Comment[ja]=3D ピアノロールでチップ音楽を再生
+Exec=chipstream-player
+Icon=chipstream-player
+StartupWMClass=chipstream-player
+Terminal=false
+Categories=AudioVideo;Audio;Player;

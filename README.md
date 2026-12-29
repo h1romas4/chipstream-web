@@ -44,6 +44,21 @@ other native backends use Bevy's file-drop events. Bevy Audio uses the
 default output device. The native binary embeds Noto Sans JP;
 include its [license](assets/fonts/OFL.txt) when redistributing it.
 
+#### Install the Linux desktop launcher
+
+Run these commands from the project root with `desktop-file-utils` installed.
+The installed launcher uses the absolute path to the binary, so the desktop
+session does not need `~/.cargo/bin` on its `PATH`.
+
+```sh
+cargo install --path . --locked --root "$HOME/.cargo"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+install -Dm644 assets/favicon.svg "$data_home/icons/hicolor/scalable/apps/chipstream-player.svg"
+desktop-file-install --dir="$data_home/applications" \
+  --set-key=Exec --set-value="\"$HOME/.cargo/bin/chipstream-player\"" \
+  assets/chipstream-player.desktop
+```
+
 ### WebAssembly
 
 Playback starts inside a browser gesture. Pausing the mix does not suspend

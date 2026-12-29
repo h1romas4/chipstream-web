@@ -39,7 +39,7 @@ struct SkyMaterial {}
 
 impl Material for SkyMaterial {
     fn fragment_shader() -> ShaderRef {
-        "embedded://chipstream_web/winter_sky.wesl".into()
+        concat!("embedded://", env!("CARGO_CRATE_NAME"), "/winter_sky.wesl").into()
     }
 
     fn specialize(

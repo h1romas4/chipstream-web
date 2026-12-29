@@ -130,6 +130,8 @@ fn main() {
                     primary_window: Some(Window {
                         #[cfg(not(target_arch = "wasm32"))]
                         title: "ChipStream Player".into(),
+                        #[cfg(not(target_arch = "wasm32"))]
+                        name: Some(env!("CARGO_BIN_NAME").into()),
                         #[cfg(target_arch = "wasm32")]
                         canvas: Some("#demo-canvas".into()),
                         #[cfg(target_arch = "wasm32")]
