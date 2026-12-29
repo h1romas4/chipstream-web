@@ -1,6 +1,6 @@
 # chipstream-web
 
-A Bevy/WebAssembly example using [chipstream-bevy](https://github.com/h1romas4/chipstream).
+A Bevy music player for WebAssembly and native Linux using [chipstream-bevy](https://github.com/h1romas4/chipstream).
 
 ![chipstream-web piano roll](assets/images/chipsb-stream-web-01.png)
 
@@ -11,8 +11,30 @@ A Bevy/WebAssembly example using [chipstream-bevy](https://github.com/h1romas4/c
 This development branch requires the `feat/output-control` branch of
 [chipstream](https://github.com/h1romas4/chipstream) checked out at
 `../chipstream` for the unreleased `OutputControl` API. Space pauses the
-entire mix and piano roll without suspending the browser audio context.
-Click, tap, or press Space to resume.
+entire mix and piano roll. Click or press Space to start or resume.
+
+### Native Linux
+
+Install [Rustup](https://rustup.rs/), a C++ compiler and the
+[Bevy Linux dependencies](https://github.com/bevyengine/bevy/blob/main/docs/linux_dependencies.md)
+including ALSA and Wayland development headers. From the project root:
+
+```sh
+cargo run --release
+# Without the winter scene:
+cargo run --release --no-default-features
+```
+
+The player uses Wayland when `WAYLAND_DISPLAY` is set and otherwise
+supports X11. Bevy Audio uses the default output device. The native player
+currently plays the bundled VGM; file drops are available in the Web build.
+Press W, A, S or D for sound effects. The native binary embeds Noto Sans JP;
+include its [license](assets/fonts/OFL.txt) when redistributing it.
+
+### WebAssembly
+
+Playback starts inside a browser gesture. Pausing the mix does not suspend
+the browser audio context.
 
 Install [Rustup](https://rustup.rs/), Clang with WebAssembly support, and
 [Trunk](https://trunk-rs.github.io/trunk/).

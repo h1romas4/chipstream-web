@@ -1,4 +1,4 @@
-//! Browser file loading, metadata, and asynchronous song analysis.
+//! File loading, metadata, and asynchronous song analysis.
 
 use std::{
     io::Read,
@@ -8,6 +8,8 @@ use std::{
     },
 };
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::native::read_file;
 use chipstream_web::{
     piano_roll::Preview,
     practice,
@@ -17,12 +19,12 @@ use chipstream_web::{
     },
 };
 use flate2::read::GzDecoder;
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::JsFuture;
-use web_sys::File;
 
 use crate::{
-    Analysis, LoadedSong, MAX_YM2608_ROM_BYTES, OUTPUT_RATE, PREVIEW_BUFFER_SECONDS, TRAIL_SECONDS,
-    YM2608_ROM_NAME,
+    Analysis, File, LoadedSong, MAX_YM2608_ROM_BYTES, OUTPUT_RATE, PREVIEW_BUFFER_SECONDS,
+    TRAIL_SECONDS, YM2608_ROM_NAME,
 };
 
 /// Decompress gzip data if necessary and validate a non-MDX song signature.
@@ -45,7 +47,7 @@ pub(super) fn display_metadata(song: &LoadedSong, filename: &str) -> SongMetadat
     match song_metadata_with_format(&song.data, filename, song.format) {
         Ok(metadata) => metadata,
         Err(error) => {
-            web_sys::console::warn_1(&format!("{filename}: {error}").into());
+            bevy::log::warn!("{filename}: {error}");
             SongMetadata {
                 title: filename.to_owned(),
                 composer: None,
@@ -108,7 +110,7 @@ pub(super) fn start_analysis(song: Arc<LoadedSong>) -> Result<Analysis, String> 
         }) {
         Ok(_) => Some(duration_receiver),
         Err(error) => {
-            web_sys::console::warn_1(&format!("Could not start duration analysis: {error}").into());
+            bevy::log::warn!("Could not start duration analysis: {error}");
             None
         }
     };
@@ -135,11 +137,11 @@ pub(super) fn poll_duration(analysis: &mut Analysis) {
             analysis.duration_results = None;
         }
         Ok(Err(error)) => {
-            web_sys::console::warn_1(&format!("Could not measure song duration: {error}").into());
+            bevy::log::warn!("Could not measure song duration: {error}");
             analysis.duration_results = None;
         }
         Err(TryRecvError::Disconnected) => {
-            web_sys::console::warn_1(&"Song duration worker stopped".into());
+            bevy::log::warn!("Song duration worker stopped");
             analysis.duration_results = None;
         }
         Err(TryRecvError::Empty) => {}
@@ -147,6 +149,7 @@ pub(super) fn poll_duration(analysis: &mut Analysis) {
 }
 
 /// Read one browser file into memory.
+#[cfg(target_arch = "wasm32")]
 async fn read_file(file: &File) -> Result<Vec<u8>, String> {
     JsFuture::from(file.array_buffer())
         .await
@@ -188,7 +191,11 @@ pub(super) async fn read_song(
     };
     let ym2608_rom = if format == SongFormat::Vgm {
         if let Some(file) = ym2608_rom_file {
-            if file.size() == 0.0 || file.size() > MAX_YM2608_ROM_BYTES as f64 {
+            #[cfg(target_arch = "wasm32")]
+            let size = file.size() as u64;
+            #[cfg(not(target_arch = "wasm32"))]
+            let size = file.size().await?;
+            if size == 0 || size > MAX_YM2608_ROM_BYTES {
                 return Err(format!(
                     "{YM2608_ROM_NAME} must contain between 1 and {MAX_YM2608_ROM_BYTES} bytes"
                 ));

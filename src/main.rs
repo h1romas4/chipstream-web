@@ -1,6 +1,6 @@
-//! Web player entry point and Bevy systems coordinating playback and the piano roll.
+//! Player entry point and Bevy systems coordinating playback and the piano roll.
 //!
-//! Browser input, song loading, background scheduling, camera motion, and panel
+//! Platform input, song loading, background scheduling, camera motion, and panel
 //! controls live in separate modules. The decoder output-frame counter drives
 //! visual and playlist timing; it does not measure device playback latency.
 
@@ -25,10 +25,12 @@ use bevy::{
     window::WindowPlugin,
 };
 use chipstream::sequencer::channel_mute::StandardChannelMute;
+#[cfg(target_arch = "wasm32")]
+use chipstream_bevy::WebAudio;
 use chipstream_bevy::{
     Ay8910EffectConfig, Ay8910Variant, Chip, Chipstream, ChipstreamPlugin, ControlError,
     EffectChannel, EffectOperation, OutputControl, PlaybackClock, PlaybackEvent,
-    SequencerOperationId, SongChannel, SongOperation, WebAudio,
+    SequencerOperationId, SongChannel, SongOperation,
 };
 use chipstream_web::{
     VOICE_COLORS,
@@ -38,10 +40,15 @@ use chipstream_web::{
     song::{SongFormat, SongMetadata},
 };
 use futures::StreamExt;
+#[cfg(not(target_arch = "wasm32"))]
+use native::{File, spawn_local};
+#[cfg(target_arch = "wasm32")]
 use wasm_bindgen_futures::spawn_local;
+#[cfg(target_arch = "wasm32")]
 use web_sys::File;
 
 mod background;
+#[cfg(target_arch = "wasm32")]
 mod browser;
 mod camera;
 mod gain;
@@ -49,6 +56,8 @@ mod input;
 mod lane_layout;
 mod loading;
 mod mute;
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
 mod panel;
 mod playlist;
 mod practice_button;
@@ -56,15 +65,20 @@ mod practice_button;
 mod snow;
 mod time_display;
 use background::{Background, LoadedSong, ScheduledTrack, TrackStatus, configure_ym2608_rom};
-use browser::install_controls;
 use camera::{CameraMotion, RollCamera, fit_camera};
 use gain::{GainPart, GainValues};
 use loading::{display_metadata, load_song, poll_duration, read_song, start_analysis};
 use playlist::{DroppedFileKind, Playlist, YM2608_ROM_NAME, dropped_file_kind};
 
-/// Initialize browser audio, application state, and the Bevy scene.
+fn report_error(error: &str) {
+    #[cfg(target_arch = "wasm32")]
+    web_sys::console::error_1(&error.into());
+    #[cfg(not(target_arch = "wasm32"))]
+    eprintln!("{error}");
+}
+
+/// Initialize audio, application state, and the Bevy scene.
 fn main() {
-    let audio = WebAudio::new();
     let controls = Rc::new(Controls::default());
     let name = "nanodrive-theme.vgm";
     let (song, analysis, state, metadata) = match load_song(SONG)
@@ -88,7 +102,7 @@ fn main() {
         }) {
         Ok((song, analysis, metadata)) => (Some(song), Some(analysis), SongState::Ready, metadata),
         Err(error) => {
-            web_sys::console::error_1(&error.clone().into());
+            report_error(&error);
             *controls.error.borrow_mut() = Some(error);
             (
                 None,
@@ -114,8 +128,13 @@ fn main() {
                 })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        title: "ChipStream Player".into(),
+                        #[cfg(target_arch = "wasm32")]
                         canvas: Some("#demo-canvas".into()),
+                        #[cfg(target_arch = "wasm32")]
                         fit_canvas_to_parent: true,
+                        #[cfg(target_arch = "wasm32")]
                         prevent_default_event_handling: false,
                         ..default()
                     }),
@@ -123,7 +142,14 @@ fn main() {
                 }),
         )
         .add_plugins(TabNavigationPlugin);
-    app.insert_non_send(audio.clone())
+    #[cfg(target_arch = "wasm32")]
+    app.insert_non_send(WebAudio::new());
+    // Native devices can request more than the default 1024 frames in one callback.
+    #[cfg(not(target_arch = "wasm32"))]
+    app.insert_resource(chipstream_bevy::NativeOutputConfig {
+        buffer_blocks: std::num::NonZeroUsize::new(16).expect("16 is nonzero"),
+    });
+    app.add_plugins(ChipstreamPlugin)
         .insert_non_send(Player {
             controls: controls.clone(),
             playlist: None,
@@ -154,11 +180,7 @@ fn main() {
             gain_revision: 0,
             gain_pending: None,
         })
-        .add_plugins((
-            ChipstreamPlugin,
-            panel::PanelPlugin,
-            practice_button::PracticeButtonPlugin,
-        ))
+        .add_plugins((panel::PanelPlugin, practice_button::PracticeButtonPlugin))
         .init_resource::<EffectState>()
         .add_systems(Startup, (setup, setup_effects))
         .add_systems(PreUpdate, update_effects.after(InputSystems))
@@ -184,11 +206,23 @@ fn main() {
         );
     #[cfg(feature = "christmas-snow")]
     app.add_plugins(snow::SnowPlugin);
-    let output = app.world().resource::<OutputControl>().clone();
-    if let Err(error) = install_controls(audio, output, controls) {
-        web_sys::console::error_1(&error.into());
-        return;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let audio = app.world().non_send::<WebAudio>().clone();
+        let output = app.world().resource::<OutputControl>().clone();
+        if let Err(error) = browser::install_controls(audio, output, controls) {
+            report_error(&error);
+            return;
+        }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(Last, native::check_output.run_if(run_once))
+        .add_systems(
+            PreUpdate,
+            native::input
+                .after(InputSystems)
+                .before(practice_button::collect_tap),
+        );
     app.run();
 }
 
@@ -219,7 +253,7 @@ const KEY_PRESS_ANGLE: f32 = 0.13;
 const KEY_PRESS_SECONDS: f32 = 0.055;
 const KEY_RELEASE_SECONDS: f32 = 0.12;
 
-/// Browser-facing controls shared by DOM listeners and Bevy systems.
+/// Controls shared by input handlers and Bevy systems.
 ///
 /// The gesture handlers set requests synchronously; the Bevy update loop
 /// consumes them and coordinates asynchronous file and audio operations.
@@ -234,6 +268,7 @@ struct Controls {
     /// Whether song playback has been started.
     started: Cell<bool>,
     /// Whether a browser gesture has started the audio context.
+    #[cfg(target_arch = "wasm32")]
     output_started: Cell<bool>,
     /// Request to create or start the current song.
     start_requested: Cell<bool>,
@@ -247,7 +282,7 @@ struct Controls {
     loading_file: Cell<bool>,
     /// Generation used to discard stale current-file loads.
     file_generation: Cell<u64>,
-    /// Newly dropped browser files awaiting processing.
+    /// Newly dropped files awaiting processing.
     dropped_files: RefCell<Option<Vec<File>>>,
     /// Completed current-file load and its original name.
     dropped_file: RefCell<Option<(String, Result<Arc<LoadedSong>, String>)>>,
@@ -273,6 +308,42 @@ struct Controls {
     practice_tap_area: Cell<Option<(Vec2, f32)>>,
     /// Pending tap on the practice control.
     practice_tap: Cell<bool>,
+}
+
+impl Controls {
+    fn pointer_target(&self, position: Vec2) -> input::PointerTarget {
+        let start = (!self.started.get() && self.enabled.get() && !self.loading_file.get())
+            .then(|| self.start_bounds.get())
+            .flatten();
+        let practice = self
+            .mute
+            .borrow()
+            .focused()
+            .is_some()
+            .then(|| self.practice_tap_area.get())
+            .flatten();
+        input::pointer_target(position, start, practice, self.panel_bounds.get())
+    }
+
+    fn toggle_audio(&self, output: &OutputControl) {
+        if !self.enabled.get() {
+            return;
+        }
+        let ended = self.ended.get();
+        let running = !self.running.get() || ended;
+        if running {
+            output.resume();
+            if !self.started.get() || ended {
+                self.ended.set(false);
+                self.started.set(true);
+                self.start_requested.set(true);
+            }
+        } else {
+            output.pause();
+        }
+        self.error.borrow_mut().take();
+        self.running.set(running);
+    }
 }
 
 /// State of the sound-effect channel on the shared audio worker.
@@ -347,7 +418,7 @@ fn setup_effects(
         Ok(channel) => state.channel = Some(channel),
         Err(error) => {
             let error = format!("Could not create YM2149 effect: {error}");
-            web_sys::console::error_1(&error.clone().into());
+            report_error(&error);
             *player.controls.error.borrow_mut() = Some(error);
         }
     }
@@ -383,7 +454,7 @@ fn update_effects(
     player: NonSend<Player>,
 ) {
     if let Some(error) = state.error.take() {
-        web_sys::console::error_1(&error.clone().into());
+        report_error(&error);
         *player.controls.error.borrow_mut() = Some(error);
     }
     let (gain, revision) = {
@@ -401,19 +472,21 @@ fn update_effects(
             Err(error) => {
                 state.gain_revision = revision;
                 let error = format!("Could not queue effect gain: {error}");
-                web_sys::console::error_1(&error.clone().into());
+                report_error(&error);
                 *player.controls.error.borrow_mut() = Some(error);
             }
         }
     }
-    if !player.controls.output_started.get()
-        || !sfx::effects_allowed(
-            player.controls.started.get(),
-            player.controls.running.get(),
-            player.controls.ended.get(),
-            output.is_paused(),
-        )
-    {
+    #[cfg(target_arch = "wasm32")]
+    if !player.controls.output_started.get() {
+        return;
+    }
+    if !sfx::effects_allowed(
+        player.controls.started.get(),
+        player.controls.running.get(),
+        player.controls.ended.get(),
+        output.is_paused(),
+    ) {
         return;
     }
     let Some(sound) = sfx::pressed_sound(&keys, tap.pressed) else {
@@ -426,7 +499,7 @@ fn update_effects(
         chipstream.replace_effect_writes(channel, sfx::writes(sound, clock.sample_rate()))
     {
         let error = format!("Could not queue YM2149 effect: {error}");
-        web_sys::console::error_1(&error.clone().into());
+        report_error(&error);
         *player.controls.error.borrow_mut() = Some(error);
     }
 }
@@ -461,7 +534,7 @@ enum SongState {
     Failed,
 }
 
-/// Playback, playlist, analysis, and presentation state for the web player.
+/// Playback, playlist, analysis, and presentation state for the player.
 ///
 /// `origin` is a wrapping decoder-frame position; note positions and
 /// `end_frame` are relative to that origin. The background queue can advance
@@ -781,7 +854,7 @@ fn start_background_loader(
                     .send(("Playlist".into(), Err("Requested too many files".into())))
                     .is_err()
                 {
-                    web_sys::console::error_1(&"Playlist file loader stopped unexpectedly".into());
+                    report_error("Playlist file loader stopped unexpectedly");
                 }
                 break;
             };
@@ -858,9 +931,15 @@ fn setup(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    asset_server: Res<AssetServer>,
+    #[cfg(target_arch = "wasm32")] asset_server: Res<AssetServer>,
+    #[cfg(not(target_arch = "wasm32"))] mut fonts: ResMut<Assets<Font>>,
 ) {
+    #[cfg(target_arch = "wasm32")]
     let metadata_font: Handle<Font> = asset_server.load("fonts/NotoSansJP.ttf");
+    #[cfg(not(target_arch = "wasm32"))]
+    let metadata_font = fonts.add(Font::from_bytes(
+        include_bytes!("../assets/fonts/NotoSansJP.ttf").to_vec(),
+    ));
     let cube = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let material = |color: Color| StandardMaterial {
         base_color: color,
@@ -1126,7 +1205,7 @@ fn setup(
                 StatusText,
             ));
             parent.spawn((
-                Text::new("PLAY  /  Click, tap, or press Space"),
+                Text::new(""),
                 TextFont {
                     font_size: 11.25.into(),
                     ..default()
@@ -1452,7 +1531,7 @@ fn animate_practice_feedback(
 /// Scheduled songs are presented when their decoder-frame origins are reached.
 fn update_playback(
     mut commands: Commands,
-    audio: NonSend<WebAudio>,
+    #[cfg(target_arch = "wasm32")] audio: NonSend<WebAudio>,
     mut player: NonSendMut<Player>,
     mut chipstream: ResMut<Chipstream>,
     clock: Res<PlaybackClock>,
@@ -2029,7 +2108,7 @@ fn update_playback(
                 player.gain_revision = revision;
                 if let Err(error) = result {
                     let error = format!("Could not apply chip gain: {error}");
-                    web_sys::console::error_1(&error.clone().into());
+                    report_error(&error);
                     *player.controls.error.borrow_mut() = Some(error);
                 }
             }
@@ -2264,7 +2343,7 @@ fn update_playback(
                 Err(error) => {
                     player.gain_revision = revision;
                     let error = format!("Could not queue chip gain: {error}");
-                    web_sys::console::error_1(&error.clone().into());
+                    report_error(&error);
                     *player.controls.error.borrow_mut() = Some(error);
                 }
             }
@@ -2299,6 +2378,7 @@ fn update_playback(
             }
         }
     }
+    #[cfg(target_arch = "wasm32")]
     if let Some(error) = audio.try_error() {
         fail(&mut player, error);
     }
@@ -2307,7 +2387,7 @@ fn update_playback(
             Ok(true) => {}
             Ok(false) => return,
             Err(error) => {
-                web_sys::console::error_1(&error.into());
+                report_error(&error);
                 return;
             }
         }
@@ -2323,7 +2403,7 @@ fn update_playback(
         }
         if !errors.is_empty() {
             let error = errors.join("; ");
-            web_sys::console::error_1(&error.clone().into());
+            report_error(&error);
             let mut current = player.controls.error.borrow_mut();
             *current = Some(match current.take() {
                 Some(previous) => format!("{previous}; {error}"),
@@ -2335,7 +2415,7 @@ fn update_playback(
         let result = player.controls.mute.borrow_mut().render(false);
         if let Err(error) = result {
             player.controls.mute_error.set(true);
-            web_sys::console::error_1(&error.clone().into());
+            report_error(&error);
             *player.controls.error.borrow_mut() = Some(error);
         }
     }
@@ -2410,7 +2490,10 @@ fn update_playback(
         }
     }
     let action = match player.state {
+        #[cfg(target_arch = "wasm32")]
         SongState::Failed => "DROP A VGM, VGZ, MDX, XGM, OR S98 FILE",
+        #[cfg(not(target_arch = "wasm32"))]
+        SongState::Failed => "PLAYBACK UNAVAILABLE",
         SongState::Loading => "LOADING",
         _ if player
             .analysis
@@ -2419,12 +2502,21 @@ fn update_playback(
         {
             "PREPARING"
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        SongState::Finished => "PLAY AGAIN  /  Click or press Space",
+        #[cfg(target_arch = "wasm32")]
         SongState::Finished => {
             "PLAY AGAIN  /  Click, tap, or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98"
         }
         _ if player.controls.running.get() => "PAUSE  /  Press Space",
+        #[cfg(target_arch = "wasm32")]
         _ if player.controls.started.get() => "RESUME  /  Click, tap, or press Space",
+        #[cfg(not(target_arch = "wasm32"))]
+        _ if player.controls.started.get() => "RESUME  /  Click or press Space",
+        #[cfg(target_arch = "wasm32")]
         _ => "PLAY  /  Click, tap, or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98",
+        #[cfg(not(target_arch = "wasm32"))]
+        _ => "PLAY  /  Click or press Space",
     };
     let action = if player.controls.has_next.get() {
         format!("{action}  /  Right: Next")
@@ -2440,7 +2532,7 @@ fn update_playback(
 
 /// Report a fatal player error and disable playback controls.
 fn fail(player: &mut Player, error: String) {
-    web_sys::console::error_1(&error.clone().into());
+    report_error(&error);
     *player.controls.error.borrow_mut() = Some(error);
     player.state = SongState::Failed;
     player.auto_start = false;

@@ -47,23 +47,7 @@ pub(super) fn install_controls(
                 return;
             };
             let position = Vec2::new(pointer.client_x() as f32, pointer.client_y() as f32);
-            let start_bounds =
-                (!controls.started.get() && controls.enabled.get() && !controls.loading_file.get())
-                    .then(|| controls.start_bounds.get())
-                    .flatten();
-            let practice_area = controls
-                .mute
-                .borrow()
-                .focused()
-                .is_some()
-                .then(|| controls.practice_tap_area.get())
-                .flatten();
-            match input::pointer_target(
-                position,
-                start_bounds,
-                practice_area,
-                controls.panel_bounds.get(),
-            ) {
+            match controls.pointer_target(position) {
                 input::PointerTarget::Start => {
                     event.prevent_default();
                     event.stop_immediate_propagation();
@@ -154,7 +138,8 @@ pub(super) fn install_controls(
                 }
             }
             event.prevent_default();
-            if resume_output(&audio, &output, &controls) {
+            if start_output(&audio, &controls) {
+                output.resume();
                 controls.error.borrow_mut().take();
                 controls.next_requested.set(true);
             }
@@ -244,36 +229,22 @@ fn install_file_drop(document: &web_sys::Document, controls: Rc<Controls>) -> Re
 }
 
 /// Unlock browser audio inside the gesture before releasing the mixer pause.
-fn resume_output(audio: &WebAudio, output: &OutputControl, controls: &Controls) -> bool {
+fn start_output(audio: &WebAudio, controls: &Controls) -> bool {
     if let Err(error) = audio.start() {
         web_sys::console::error_1(&error.clone().into());
         *controls.error.borrow_mut() = Some(error);
         return false;
     }
     controls.output_started.set(true);
-    output.resume();
     true
 }
 
 /// Start, pause, or resume output and request song startup when needed.
 fn toggle_audio(audio: &WebAudio, output: &OutputControl, controls: &Controls) {
-    if !controls.enabled.get() {
+    if !controls.enabled.get()
+        || ((!controls.running.get() || controls.ended.get()) && !start_output(audio, controls))
+    {
         return;
     }
-    let ended = controls.ended.get();
-    let running = !controls.running.get() || ended;
-    if running {
-        if !resume_output(audio, output, controls) {
-            return;
-        }
-        if !controls.started.get() || ended {
-            controls.ended.set(false);
-            controls.started.set(true);
-            controls.start_requested.set(true);
-        }
-    } else {
-        output.pause();
-    }
-    controls.error.borrow_mut().take();
-    controls.running.set(running);
+    controls.toggle_audio(output);
 }

@@ -84,7 +84,7 @@ fn setup(mut commands: Commands) {
 }
 
 /// Transfer the browser's pending tap into the current Bevy frame.
-fn collect_tap(player: NonSend<Player>, mut tap: ResMut<PracticeTap>) {
+pub(super) fn collect_tap(player: NonSend<Player>, mut tap: ResMut<PracticeTap>) {
     tap.pressed = player.controls.practice_tap.replace(false);
 }
 

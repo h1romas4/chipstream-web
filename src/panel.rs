@@ -248,7 +248,7 @@ fn activate(
         Action::Solo(index) => player.controls.mute.borrow_mut().toggle(index, true),
     };
     if let Err(error) = result {
-        web_sys::console::error_1(&error.clone().into());
+        crate::report_error(&error);
         *player.controls.error.borrow_mut() = Some(error);
     }
 }
@@ -265,7 +265,7 @@ fn slider_change(
     };
     if !event.value.is_finite() || !(0.0..=target.maximum()).contains(&event.value) {
         let error = "Invalid gain value";
-        web_sys::console::error_1(&error.into());
+        crate::report_error(error);
         *player.controls.error.borrow_mut() = Some(error.into());
         return;
     }
