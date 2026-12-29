@@ -8,6 +8,12 @@ A Bevy/WebAssembly example using [chipstream-bevy](https://github.com/h1romas4/c
 
 ## Build
 
+This development branch requires the `feat/output-control` branch of
+[chipstream](https://github.com/h1romas4/chipstream) checked out at
+`../chipstream` for the unreleased `OutputControl` API. Space pauses the
+entire mix and piano roll without suspending the browser audio context.
+Click, tap, or press Space to resume.
+
 Install [Rustup](https://rustup.rs/), Clang with WebAssembly support, and
 [Trunk](https://trunk-rs.github.io/trunk/).
 

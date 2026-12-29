@@ -66,3 +66,9 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 wasm_thread = "0.3.3"
 web-sys = { version = "0.3", features = ["Blob", "DataTransfer", "Document", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList", "HtmlElement", "KeyboardEvent", "MouseEvent", "Window", "console"] }
+
+# Keep the player and plugin on the same chipstream types until OutputControl ships.
+[patch.crates-io]
+chipstream = { path = "../chipstream/crates/chipstream" }
+chipstream-bevy = { path = "../chipstream/crates/chipstream-bevy" }
+soundlog = { path = "../chipstream/crates/soundlog" }

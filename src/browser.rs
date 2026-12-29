@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use bevy::prelude::Vec2;
-use chipstream_bevy::WebAudio;
+use chipstream_bevy::{OutputControl, WebAudio};
 use chipstream_web::sfx;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{DragEvent, HtmlElement, KeyboardEvent, MouseEvent};
@@ -18,7 +18,11 @@ use crate::{Controls, input, playlist::dropped_file_kind};
 ///
 /// The start prompt takes precedence over the panel and practice button.
 /// Keyboard focus on the panel suppresses playback shortcuts.
-pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Result<(), String> {
+pub(super) fn install_controls(
+    audio: WebAudio,
+    output: OutputControl,
+    controls: Rc<Controls>,
+) -> Result<(), String> {
     let document = web_sys::window()
         .and_then(|window| window.document())
         .ok_or("Document is unavailable")?;
@@ -32,6 +36,7 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
     }
     let on_pointer = Closure::<dyn FnMut(web_sys::Event)>::new({
         let audio = audio.clone();
+        let output = output.clone();
         let controls = controls.clone();
         let canvas = canvas.clone();
         move |event: web_sys::Event| {
@@ -68,7 +73,7 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
                         }
                         controls.panel_has_focus.set(false);
                         controls.clear_panel_focus.set(true);
-                        toggle_audio(&audio, &controls);
+                        toggle_audio(&audio, &output, &controls);
                     }
                     return;
                 }
@@ -76,7 +81,7 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
                     event.prevent_default();
                     event.stop_immediate_propagation();
                     if pointer.button() == 0 {
-                        start_effect_audio(&audio, &controls);
+                        start_effect_audio(&audio, &output, &controls);
                         controls.practice_tap.set(true);
                     }
                     return;
@@ -87,9 +92,9 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
             controls.panel_has_focus.set(false);
             controls.clear_panel_focus.set(true);
             if input::pointer_starts_or_resumes(controls.running.get(), controls.ended.get()) {
-                toggle_audio(&audio, &controls);
+                toggle_audio(&audio, &output, &controls);
             }
-            start_effect_audio(&audio, &controls);
+            start_effect_audio(&audio, &output, &controls);
         }
     });
     canvas
@@ -98,18 +103,19 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
     on_pointer.forget();
     let on_key = Closure::<dyn FnMut(KeyboardEvent)>::new({
         let audio = audio.clone();
+        let output = output.clone();
         let controls = controls.clone();
         move |event: KeyboardEvent| {
             if event.repeat() {
                 return;
             }
             if matches!(event.code().as_str(), "KeyW" | "KeyA" | "KeyS" | "KeyD") {
-                start_effect_audio(&audio, &controls);
+                start_effect_audio(&audio, &output, &controls);
             }
             if event.code() == "Space" {
                 event.prevent_default();
                 if !controls.panel_has_focus.get() {
-                    toggle_audio(&audio, &controls);
+                    toggle_audio(&audio, &output, &controls);
                 }
             }
         }
@@ -148,17 +154,9 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
                 }
             }
             event.prevent_default();
-            match audio.start() {
-                Ok(()) => {
-                    controls.output_running.set(true);
-                    controls.output_paused.set(false);
-                    controls.error.borrow_mut().take();
-                    controls.next_requested.set(true);
-                }
-                Err(error) => {
-                    web_sys::console::error_1(&error.clone().into());
-                    *controls.error.borrow_mut() = Some(error);
-                }
+            if resume_output(&audio, &output, &controls) {
+                controls.error.borrow_mut().take();
+                controls.next_requested.set(true);
             }
         }
     });
@@ -171,19 +169,19 @@ pub(super) fn install_controls(audio: WebAudio, controls: Rc<Controls>) -> Resul
 }
 
 /// Start the shared output for effects without resuming a paused song.
-fn start_effect_audio(audio: &WebAudio, controls: &Controls) {
-    if controls.output_running.get()
+fn start_effect_audio(audio: &WebAudio, output: &OutputControl, controls: &Controls) {
+    if controls.output_started.get()
         || !sfx::effects_allowed(
             controls.started.get(),
             controls.running.get(),
             controls.ended.get(),
-            controls.output_paused.get(),
+            output.is_paused(),
         )
     {
         return;
     }
     match audio.start() {
-        Ok(()) => controls.output_running.set(true),
+        Ok(()) => controls.output_started.set(true),
         Err(error) => {
             let error = format!("Could not start effect audio: {error}");
             web_sys::console::error_1(&error.clone().into());
@@ -245,32 +243,37 @@ fn install_file_drop(document: &web_sys::Document, controls: Rc<Controls>) -> Re
     Ok(())
 }
 
+/// Unlock browser audio inside the gesture before releasing the mixer pause.
+fn resume_output(audio: &WebAudio, output: &OutputControl, controls: &Controls) -> bool {
+    if let Err(error) = audio.start() {
+        web_sys::console::error_1(&error.clone().into());
+        *controls.error.borrow_mut() = Some(error);
+        return false;
+    }
+    controls.output_started.set(true);
+    output.resume();
+    true
+}
+
 /// Start, pause, or resume output and request song startup when needed.
-fn toggle_audio(audio: &WebAudio, controls: &Controls) {
+fn toggle_audio(audio: &WebAudio, output: &OutputControl, controls: &Controls) {
     if !controls.enabled.get() {
         return;
     }
     let ended = controls.ended.get();
-    let result = if controls.running.get() && !ended {
-        audio.pause().map(|()| false)
+    let running = !controls.running.get() || ended;
+    if running {
+        if !resume_output(audio, output, controls) {
+            return;
+        }
+        if !controls.started.get() || ended {
+            controls.ended.set(false);
+            controls.started.set(true);
+            controls.start_requested.set(true);
+        }
     } else {
-        audio.start().map(|()| true)
-    };
-    match result {
-        Ok(running) => {
-            controls.output_running.set(running);
-            controls.output_paused.set(!running);
-            if running && (!controls.started.get() || ended) {
-                controls.ended.set(false);
-                controls.started.set(true);
-                controls.start_requested.set(true);
-            }
-            controls.error.borrow_mut().take();
-            controls.running.set(running);
-        }
-        Err(error) => {
-            web_sys::console::error_1(&error.clone().into());
-            *controls.error.borrow_mut() = Some(error);
-        }
+        output.pause();
     }
+    controls.error.borrow_mut().take();
+    controls.running.set(running);
 }

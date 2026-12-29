@@ -27,8 +27,8 @@ use bevy::{
 use chipstream::sequencer::channel_mute::StandardChannelMute;
 use chipstream_bevy::{
     Ay8910EffectConfig, Ay8910Variant, Chip, Chipstream, ChipstreamPlugin, ControlError,
-    EffectChannel, EffectOperation, PlaybackClock, PlaybackEvent, SequencerOperationId,
-    SongChannel, SongOperation, WebAudio,
+    EffectChannel, EffectOperation, OutputControl, PlaybackClock, PlaybackEvent,
+    SequencerOperationId, SongChannel, SongOperation, WebAudio,
 };
 use chipstream_web::{
     VOICE_COLORS,
@@ -101,11 +101,6 @@ fn main() {
             )
         }
     };
-    if let Err(error) = install_controls(audio.clone(), controls.clone()) {
-        web_sys::console::error_1(&error.into());
-        return;
-    }
-
     let mut app = App::new();
     app.insert_resource(ClearColor(Color::srgb(0.008, 0.016, 0.037)))
         .init_resource::<CameraMotion>()
@@ -128,9 +123,9 @@ fn main() {
                 }),
         )
         .add_plugins(TabNavigationPlugin);
-    app.insert_non_send(audio)
+    app.insert_non_send(audio.clone())
         .insert_non_send(Player {
-            controls,
+            controls: controls.clone(),
             playlist: None,
             pdx_files: Vec::new(),
             ym2608_rom_file: None,
@@ -189,6 +184,11 @@ fn main() {
         );
     #[cfg(feature = "christmas-snow")]
     app.add_plugins(snow::SnowPlugin);
+    let output = app.world().resource::<OutputControl>().clone();
+    if let Err(error) = install_controls(audio, output, controls) {
+        web_sys::console::error_1(&error.into());
+        return;
+    }
     app.run();
 }
 
@@ -233,10 +233,8 @@ struct Controls {
     ended: Cell<bool>,
     /// Whether song playback has been started.
     started: Cell<bool>,
-    /// Whether the shared browser audio output is running.
-    output_running: Cell<bool>,
-    /// Whether a playback gesture explicitly paused the shared output.
-    output_paused: Cell<bool>,
+    /// Whether a browser gesture has started the audio context.
+    output_started: Cell<bool>,
     /// Request to create or start the current song.
     start_requested: Cell<bool>,
     /// Request to advance the playlist.
@@ -380,6 +378,7 @@ fn update_effects(
     tap: Res<practice_button::PracticeTap>,
     chipstream: Res<Chipstream>,
     clock: Res<PlaybackClock>,
+    output: Res<OutputControl>,
     mut state: ResMut<EffectState>,
     player: NonSend<Player>,
 ) {
@@ -407,12 +406,12 @@ fn update_effects(
             }
         }
     }
-    if !player.controls.output_running.get()
+    if !player.controls.output_started.get()
         || !sfx::effects_allowed(
             player.controls.started.get(),
             player.controls.running.get(),
             player.controls.ended.get(),
-            player.controls.output_paused.get(),
+            output.is_paused(),
         )
     {
         return;
