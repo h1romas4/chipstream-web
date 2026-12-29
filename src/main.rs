@@ -215,6 +215,8 @@ fn main() {
             return;
         }
     }
+    #[cfg(target_os = "linux")]
+    app.add_systems(PreUpdate, native::wayland_drops.before(native::input));
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(Last, native::check_output.run_if(run_once))
         .add_systems(
@@ -311,6 +313,28 @@ struct Controls {
 }
 
 impl Controls {
+    /// Invalidate pending reads before the new selection reaches the update loop.
+    fn drop_files(&self, mut files: Vec<File>) {
+        files.retain(|file| dropped_file_kind(&file.name()).is_some());
+        if files.is_empty() {
+            return;
+        }
+        self.file_generation
+            .set(self.file_generation.get().wrapping_add(1));
+        self.loading_file.set(true);
+        self.enabled.set(false);
+        self.error.borrow_mut().take();
+        self.dropped_file.borrow_mut().take();
+        self.next_requested.set(false);
+        *self.dropped_files.borrow_mut() = Some(files);
+    }
+
+    fn request_next(&self, output: &OutputControl) {
+        output.resume();
+        self.error.borrow_mut().take();
+        self.next_requested.set(true);
+    }
+
     fn pointer_target(&self, position: Vec2) -> input::PointerTarget {
         let start = (!self.started.get() && self.enabled.get() && !self.loading_file.get())
             .then(|| self.start_bounds.get())
@@ -2490,10 +2514,7 @@ fn update_playback(
         }
     }
     let action = match player.state {
-        #[cfg(target_arch = "wasm32")]
         SongState::Failed => "DROP A VGM, VGZ, MDX, XGM, OR S98 FILE",
-        #[cfg(not(target_arch = "wasm32"))]
-        SongState::Failed => "PLAYBACK UNAVAILABLE",
         SongState::Loading => "LOADING",
         _ if player
             .analysis
@@ -2503,7 +2524,9 @@ fn update_playback(
             "PREPARING"
         }
         #[cfg(not(target_arch = "wasm32"))]
-        SongState::Finished => "PLAY AGAIN  /  Click or press Space",
+        SongState::Finished => {
+            "PLAY AGAIN  /  Click or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98"
+        }
         #[cfg(target_arch = "wasm32")]
         SongState::Finished => {
             "PLAY AGAIN  /  Click, tap, or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98"
@@ -2516,7 +2539,7 @@ fn update_playback(
         #[cfg(target_arch = "wasm32")]
         _ => "PLAY  /  Click, tap, or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98",
         #[cfg(not(target_arch = "wasm32"))]
-        _ => "PLAY  /  Click or press Space",
+        _ => "PLAY  /  Click or press Space  /  Drop VGM, VGZ, MDX, XGM, or S98",
     };
     let action = if player.controls.has_next.get() {
         format!("{action}  /  Right: Next")

@@ -13,6 +13,19 @@ This development branch requires the `feat/output-control` branch of
 `../chipstream` for the unreleased `OutputControl` API. Space pauses the
 entire mix and piano roll. Click or press Space to start or resume.
 
+### Player controls
+
+- Drop VGM, VGZ, MDX, XGM v1 or S98 files onto the window or canvas. Each
+  drop replaces the playlist. Playback starts on click or Space, then
+  advances automatically in the order supplied by the file manager.
+- Include any PDX banks named by MDX songs and an optional
+  `ym2608_adpcm_rom.bin` for YM2608 rhythm playback in the **same drop**.
+  The player does not search neighboring files.
+- Press Right to skip to the next song, including while paused. Click outside
+  the panel to return keyboard focus to the player.
+- Adjust master and chip gain, use M/S to mute or solo, and click a voice's
+  color swatch to enter or leave practice mode. W/A/S/D trigger sound effects.
+
 ### Native Linux
 
 Install [Rustup](https://rustup.rs/), a C++ compiler and the
@@ -26,9 +39,9 @@ cargo run --release --no-default-features
 ```
 
 The player uses Wayland when `WAYLAND_DISPLAY` is set and otherwise
-supports X11. Bevy Audio uses the default output device. The native player
-currently plays the bundled VGM; file drops are available in the Web build.
-Press W, A, S or D for sound effects. The native binary embeds Noto Sans JP;
+supports X11. Wayland drops use `guth-wayland-dnd` for local file URIs;
+other native backends use Bevy's file-drop events. Bevy Audio uses the
+default output device. The native binary embeds Noto Sans JP;
 include its [license](assets/fonts/OFL.txt) when redistributing it.
 
 ### WebAssembly

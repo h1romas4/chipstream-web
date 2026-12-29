@@ -12,7 +12,7 @@ use chipstream_web::sfx;
 use wasm_bindgen::{JsCast, closure::Closure};
 use web_sys::{DragEvent, HtmlElement, KeyboardEvent, MouseEvent};
 
-use crate::{Controls, input, playlist::dropped_file_kind};
+use crate::{Controls, input};
 
 /// Install the canvas, keyboard, and file-drop event handlers.
 ///
@@ -139,9 +139,7 @@ pub(super) fn install_controls(
             }
             event.prevent_default();
             if start_output(&audio, &controls) {
-                output.resume();
-                controls.error.borrow_mut().take();
-                controls.next_requested.set(true);
+                controls.request_next(&output);
             }
         }
     });
@@ -204,22 +202,9 @@ fn install_file_drop(document: &web_sys::Document, controls: Rc<Controls>) -> Re
                 *controls.error.borrow_mut() = Some("Could not read the dropped file list".into());
                 return;
             };
-            if dropped_file_kind(&file.name()).is_some() {
-                dropped.push(file);
-            }
+            dropped.push(file);
         }
-        if dropped.is_empty() {
-            return;
-        }
-        controls
-            .file_generation
-            .set(controls.file_generation.get().wrapping_add(1));
-        controls.loading_file.set(true);
-        controls.enabled.set(false);
-        controls.error.borrow_mut().take();
-        controls.dropped_file.borrow_mut().take();
-        controls.next_requested.set(false);
-        *controls.dropped_files.borrow_mut() = Some(dropped);
+        controls.drop_files(dropped);
     });
     document
         .add_event_listener_with_callback("drop", on_drop.as_ref().unchecked_ref())
