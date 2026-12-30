@@ -122,6 +122,10 @@ serve locally without `wasm-opt`:
 trunk serve --open
 ```
 
+Trunk uses the `wasm-release` Cargo profile for release builds. Direct Cargo
+builds targeting WebAssembly should use `--profile wasm-release`; native
+`--release` builds use optimization level 3.
+
 For deployment, serve `dist/` over HTTPS with the following headers:
 
 ```text
