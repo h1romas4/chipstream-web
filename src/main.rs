@@ -4,6 +4,8 @@
 //! controls live in separate modules. The decoder output-frame counter drives
 //! visual and playlist timing; it does not measure device playback latency.
 
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet, VecDeque},

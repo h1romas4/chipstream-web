@@ -23,6 +23,9 @@ lto = false
 codegen-units = 16
 strip = "debuginfo"
 
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
+
 [dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui_bevy_render", "bevy_ui_widgets", "ui_picking"] }
 chipstream = { version = "0.11.0", features = [
