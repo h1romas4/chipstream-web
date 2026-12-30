@@ -9,7 +9,12 @@ use bevy::{
 };
 use chipstream_bevy::OutputControl;
 
-use crate::{Player, SongState, input::PointerTarget};
+use crate::{Controls, Player, SongState, input::PointerTarget};
+
+/// Queue command-line files through the same loading path as a file drop.
+pub(super) fn queue_startup_files(controls: &Controls, paths: impl IntoIterator<Item = PathBuf>) {
+    controls.drop_files(paths.into_iter().map(File).collect());
+}
 
 /// Bevy creates the mixer's sink in PostUpdate only if a device is available.
 pub(super) fn check_output(sinks: Query<&AudioSink>, mut player: NonSendMut<Player>) {
@@ -179,8 +184,45 @@ pub(super) fn spawn_local(task: impl Future<Output = ()> + 'static) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Controls, loading::read_song};
+    use crate::loading::read_song;
     use bevy::tasks::{TaskPool, block_on};
+
+    #[test]
+    fn startup_files_use_drop_loading_and_preserve_order_and_companions() {
+        let controls = Controls::default();
+        queue_startup_files(
+            &controls,
+            [
+                "/music/second.VGZ",
+                "/music/cover.png",
+                "/music/first.mdx",
+                "/music/bank.PDX",
+                "/music/ym2608_adpcm_rom.bin",
+            ]
+            .map(PathBuf::from),
+        );
+        let files = controls.dropped_files.take().unwrap();
+        assert_eq!(
+            files.into_iter().map(|file| file.0).collect::<Vec<_>>(),
+            [
+                "/music/second.VGZ",
+                "/music/first.mdx",
+                "/music/bank.PDX",
+                "/music/ym2608_adpcm_rom.bin"
+            ]
+            .map(PathBuf::from)
+        );
+        assert!(controls.loading_file.get());
+        assert!(!controls.enabled.get());
+    }
+
+    #[test]
+    fn no_startup_files_keeps_the_default_song() {
+        let controls = Controls::default();
+        queue_startup_files(&controls, []);
+        assert!(controls.dropped_files.borrow().is_none());
+        assert!(!controls.loading_file.get());
+    }
 
     #[test]
     fn a_new_drop_supersedes_pending_work_and_preserves_file_order() {

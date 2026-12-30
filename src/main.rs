@@ -131,6 +131,8 @@ fn main() {
                         #[cfg(not(target_arch = "wasm32"))]
                         title: "ChipStream Player".into(),
                         #[cfg(not(target_arch = "wasm32"))]
+                        resolution: (1280, 960).into(),
+                        #[cfg(not(target_arch = "wasm32"))]
                         name: Some(env!("CARGO_BIN_NAME").into()),
                         #[cfg(target_arch = "wasm32")]
                         canvas: Some("#demo-canvas".into()),
@@ -220,13 +222,16 @@ fn main() {
     #[cfg(target_os = "linux")]
     app.add_systems(PreUpdate, native::wayland_drops.before(native::input));
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_systems(Last, native::check_output.run_if(run_once))
-        .add_systems(
-            PreUpdate,
-            native::input
-                .after(InputSystems)
-                .before(practice_button::collect_tap),
-        );
+    {
+        native::queue_startup_files(&controls, std::env::args_os().skip(1).map(Into::into));
+        app.add_systems(Last, native::check_output.run_if(run_once))
+            .add_systems(
+                PreUpdate,
+                native::input
+                    .after(InputSystems)
+                    .before(practice_button::collect_tap),
+            );
+    }
     app.run();
 }
 

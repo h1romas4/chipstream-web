@@ -36,7 +36,13 @@ including ALSA and Wayland development headers. From the project root:
 cargo run --release
 # Without the winter scene:
 cargo run --release --no-default-features
+# Load files in the given order; click or press Space to start:
+cargo run --release -- song1.vgm song2.mdx bank.pdx
 ```
+
+Command-line files follow the same rules as a drop: unsupported extensions are
+ignored, and PDX banks and the optional rhythm ROM must be explicitly supplied.
+With no file arguments, the bundled demo is loaded.
 
 The player uses Wayland when `WAYLAND_DISPLAY` is set and otherwise
 supports X11. Wayland drops use `guth-wayland-dnd` for local file URIs;
