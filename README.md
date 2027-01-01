@@ -28,45 +28,6 @@ entire mix and piano roll. Click or press Space to start or resume.
 - Adjust master and chip gain, use M/S to mute or solo, and click a voice's
   color swatch to enter or leave practice mode. W/A/S/D trigger sound effects.
 
-### Native Linux
-
-Install [Rustup](https://rustup.rs/), a C++ compiler and the
-[Bevy Linux dependencies](https://github.com/bevyengine/bevy/blob/main/docs/linux_dependencies.md)
-including ALSA and Wayland development headers. From the project root:
-
-```sh
-cargo run --release
-# Without the winter scene:
-cargo run --release --no-default-features
-# Load files in the given order; click or press Space to start:
-cargo run --release -- song1.vgm song2.mdx bank.pdx
-```
-
-Command-line files follow the same rules as a drop: unsupported extensions are
-ignored, and PDX banks and the optional rhythm ROM must be explicitly supplied.
-With no file arguments, the bundled demo is loaded.
-
-The player uses Wayland when `WAYLAND_DISPLAY` is set and otherwise
-supports X11. Wayland drops use `guth-wayland-dnd` for local file URIs;
-other native backends use Bevy's file-drop events. Bevy Audio uses the
-default output device. The native binary embeds Noto Sans JP;
-include its [license](assets/fonts/OFL.txt) when redistributing it.
-
-#### Install the Linux desktop launcher
-
-Run these commands from the project root with `desktop-file-utils` installed.
-The installed launcher uses the absolute path to the binary, so the desktop
-session does not need `~/.cargo/bin` on its `PATH`.
-
-```sh
-cargo install --path . --locked --root "$HOME/.cargo"
-data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
-install -Dm644 assets/favicon.svg "$data_home/icons/hicolor/scalable/apps/chipstream-player.svg"
-desktop-file-install --dir="$data_home/applications" \
-  --set-key=Exec --set-value="\"$HOME/.cargo/bin/chipstream-player\"" \
-  assets/chipstream-player.desktop
-```
-
 ### WebAssembly
 
 Playback starts inside a browser gesture. Pausing the mix does not suspend
@@ -154,6 +115,45 @@ export NODE_PATH="$HOME/.local/share/chipstream-playwright/node_modules"
 With `trunk serve --release` running, Playwright can access the application at
 `http://127.0.0.1:8080/` from inside the codespace. The Simple Browser may not
 provide the cross-origin isolation required by the application.
+
+### Native Linux
+
+Install [Rustup](https://rustup.rs/), a C++ compiler and the
+[Bevy Linux dependencies](https://github.com/bevyengine/bevy/blob/main/docs/linux_dependencies.md)
+including ALSA and Wayland development headers. From the project root:
+
+```sh
+cargo run --release
+# Without the winter scene:
+cargo run --release --no-default-features
+# Load files in the given order; click or press Space to start:
+cargo run --release -- song1.vgm song2.mdx bank.pdx
+```
+
+Command-line files follow the same rules as a drop: unsupported extensions are
+ignored, and PDX banks and the optional rhythm ROM must be explicitly supplied.
+With no file arguments, the bundled demo is loaded.
+
+The player uses Wayland when `WAYLAND_DISPLAY` is set and otherwise
+supports X11. Wayland drops use `guth-wayland-dnd` for local file URIs;
+other native backends use Bevy's file-drop events. Bevy Audio uses the
+default output device. The native binary embeds Noto Sans JP;
+include its [license](assets/fonts/OFL.txt) when redistributing it.
+
+#### Install the Linux desktop launcher
+
+Run these commands from the project root with `desktop-file-utils` installed.
+The installed launcher uses the absolute path to the binary, so the desktop
+session does not need `~/.cargo/bin` on its `PATH`.
+
+```sh
+cargo install --path . --locked --root "$HOME/.cargo"
+data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
+install -Dm644 assets/favicon.svg "$data_home/icons/hicolor/scalable/apps/chipstream-player.svg"
+desktop-file-install --dir="$data_home/applications" \
+  --set-key=Exec --set-value="\"$HOME/.cargo/bin/chipstream-player\"" \
+  assets/chipstream-player.desktop
+```
 
 ### Christmas snowfall
 
