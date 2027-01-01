@@ -70,6 +70,8 @@ pub(crate) struct LoadedSong {
     pub(crate) pdx: Option<Arc<[u8]>>,
     /// Optional YM2608 rhythm ROM supplied with the drop.
     pub(crate) ym2608_rom: Option<Arc<[u8]>>,
+    /// Optional YMF278B ROM supplied with the drop.
+    pub(crate) ymf278b_rom: Option<Arc<[u8]>>,
     /// Format selected from the file name or signature.
     pub(crate) format: SongFormat,
 }
@@ -114,6 +116,20 @@ pub(crate) fn configure_ym2608_rom(
         for (chip, instance) in sequencer.chip_instances() {
             if chip == Chip::Ym2608 {
                 sequencer.set_ym2608_rhythm_rom(instance, rom)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn configure_ymf278b_rom(
+    sequencer: &mut SequencerAccess<'_>,
+    rom: Option<&[u8]>,
+) -> SequencerOperationResult {
+    if let Some(rom) = rom {
+        for (chip, instance) in sequencer.chip_instances() {
+            if chip == Chip::Ymf278b {
+                sequencer.set_ymf278b_rom(instance, rom)?;
             }
         }
     }
@@ -496,6 +512,7 @@ impl Worker {
                 let factory_policy = Arc::clone(&policy);
                 let configure_policy = Arc::clone(&policy);
                 let rom = song.ym2608_rom.clone();
+                let ymf278b_rom = song.ymf278b_rom.clone();
                 let frame = origin.wrapping_add(duration).wrapping_add(GAP);
                 let mut gate = self
                     .gate
@@ -511,6 +528,7 @@ impl Worker {
                     move |factories| mute::register_factories(factories, factory_policy),
                     move |sequencer| {
                         configure_ym2608_rom(sequencer, rom.as_deref())?;
+                        configure_ymf278b_rom(sequencer, ymf278b_rom.as_deref())?;
                         sequencer.set_channel_mute(Some(configure_policy));
                         gain::apply(sequencer, &values)?;
                         Ok(())

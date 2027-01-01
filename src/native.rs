@@ -198,6 +198,7 @@ mod tests {
                 "/music/first.mdx",
                 "/music/bank.PDX",
                 "/music/ym2608_adpcm_rom.bin",
+                "/music/yrw801.rom",
             ]
             .map(PathBuf::from),
         );
@@ -208,7 +209,8 @@ mod tests {
                 "/music/second.VGZ",
                 "/music/first.mdx",
                 "/music/bank.PDX",
-                "/music/ym2608_adpcm_rom.bin"
+                "/music/ym2608_adpcm_rom.bin",
+                "/music/yrw801.rom"
             ]
             .map(PathBuf::from)
         );
@@ -265,9 +267,21 @@ mod tests {
             .join("../chipstream/crates/chipstream/assets/mdx");
         let song = File(dir.join("mdx_fm_loop.mdx"));
         let bank = File(dir.join("mdx_fm_loop.pdx"));
-        let error = block_on(read_song(&song, &[], None)).err().unwrap();
+        let error = block_on(read_song(&song, &[], None, None)).err().unwrap();
         assert!(error.contains("mdx_fm_loop.pdx"));
-        let loaded = block_on(read_song(&song, &[bank], None)).unwrap();
+        let loaded = block_on(read_song(&song, &[bank], None, None)).unwrap();
         assert!(loaded.header().unwrap().okim6258_clock > 0);
+    }
+
+    #[test]
+    fn native_vgm_retains_the_dropped_ymf278b_rom() {
+        IoTaskPool::get_or_init(TaskPool::new);
+        let assets = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../chipstream/crates/chipstream/assets/vgm");
+        let song = File(assets.join("ymf278b_fm_a4.vgm"));
+        let rom = File(assets.join("ym2151_a4.vgm"));
+        let expected = std::fs::read(&rom.0).unwrap();
+        let loaded = block_on(read_song(&song, &[], None, Some(&rom))).unwrap();
+        assert_eq!(loaded.ymf278b_rom.as_deref(), Some(expected.as_slice()));
     }
 }

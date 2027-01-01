@@ -23,8 +23,8 @@ use flate2::read::GzDecoder;
 use wasm_bindgen_futures::JsFuture;
 
 use crate::{
-    Analysis, File, LoadedSong, MAX_YM2608_ROM_BYTES, OUTPUT_RATE, PREVIEW_BUFFER_SECONDS,
-    TRAIL_SECONDS, YM2608_ROM_NAME,
+    Analysis, File, LoadedSong, MAX_ROM_BYTES, OUTPUT_RATE, PREVIEW_BUFFER_SECONDS, TRAIL_SECONDS,
+    YM2608_ROM_NAME, YMF278B_ROM_NAME,
 };
 
 /// Decompress gzip data if necessary and validate a non-MDX song signature.
@@ -157,14 +157,37 @@ async fn read_file(file: &File) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("Could not read {}: {error:?}", file.name()))
 }
 
-/// Load a song and its optional PDX or YM2608 rhythm ROM.
+async fn read_rom(file: Option<&File>, name: &str) -> Result<Option<Arc<[u8]>>, String> {
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    #[cfg(target_arch = "wasm32")]
+    let size = file.size() as u64;
+    #[cfg(not(target_arch = "wasm32"))]
+    let size = file.size().await?;
+    if size == 0 || size > MAX_ROM_BYTES {
+        return Err(format!(
+            "{name} must contain between 1 and {MAX_ROM_BYTES} bytes"
+        ));
+    }
+    let data = read_file(file).await?;
+    if data.is_empty() || data.len() as u64 > MAX_ROM_BYTES {
+        return Err(format!(
+            "{name} must contain between 1 and {MAX_ROM_BYTES} bytes"
+        ));
+    }
+    Ok(Some(Arc::from(data)))
+}
+
+/// Load a song and its optional PDX or chip ROMs.
 ///
 /// MDX is identified by its extension and resolves the named PDX from the
-/// dropped files. A supplied rhythm ROM is validated and retained for VGM.
+/// dropped files. Supplied ROMs are validated and retained for VGM.
 pub(super) async fn read_song(
     file: &File,
     pdx_files: &[File],
     ym2608_rom_file: Option<&File>,
+    ymf278b_rom_file: Option<&File>,
 ) -> Result<Arc<LoadedSong>, String> {
     let bytes = read_file(file).await?;
     let is_mdx = file
@@ -189,28 +212,19 @@ pub(super) async fn read_song(
     } else {
         (SongFormat::detect(&data)?, None)
     };
-    let ym2608_rom = if format == SongFormat::Vgm {
-        if let Some(file) = ym2608_rom_file {
-            #[cfg(target_arch = "wasm32")]
-            let size = file.size() as u64;
-            #[cfg(not(target_arch = "wasm32"))]
-            let size = file.size().await?;
-            if size == 0 || size > MAX_YM2608_ROM_BYTES {
-                return Err(format!(
-                    "{YM2608_ROM_NAME} must contain between 1 and {MAX_YM2608_ROM_BYTES} bytes"
-                ));
-            }
-            Some(Arc::from(read_file(file).await?))
-        } else {
-            None
-        }
+    let (ym2608_rom, ymf278b_rom) = if format == SongFormat::Vgm {
+        (
+            read_rom(ym2608_rom_file, YM2608_ROM_NAME).await?,
+            read_rom(ymf278b_rom_file, YMF278B_ROM_NAME).await?,
+        )
     } else {
-        None
+        (None, None)
     };
     Ok(Arc::new(LoadedSong {
         data,
         pdx,
         ym2608_rom,
+        ymf278b_rom,
         format,
     }))
 }

@@ -66,11 +66,14 @@ mod practice_button;
 #[cfg(feature = "christmas-snow")]
 mod snow;
 mod time_display;
-use background::{Background, LoadedSong, ScheduledTrack, TrackStatus, configure_ym2608_rom};
+use background::{
+    Background, LoadedSong, ScheduledTrack, TrackStatus, configure_ym2608_rom,
+    configure_ymf278b_rom,
+};
 use camera::{CameraMotion, RollCamera, fit_camera};
 use gain::{GainPart, GainValues};
 use loading::{display_metadata, load_song, poll_duration, read_song, start_analysis};
-use playlist::{DroppedFileKind, Playlist, YM2608_ROM_NAME, dropped_file_kind};
+use playlist::{DroppedFileKind, Playlist, YM2608_ROM_NAME, YMF278B_ROM_NAME, dropped_file_kind};
 
 fn report_error(error: &str) {
     #[cfg(target_arch = "wasm32")]
@@ -89,6 +92,7 @@ fn main() {
                 data,
                 pdx: None,
                 ym2608_rom: None,
+                ymf278b_rom: None,
                 format: SongFormat::Vgm,
             })
         })
@@ -161,6 +165,7 @@ fn main() {
             playlist: None,
             pdx_files: Vec::new(),
             ym2608_rom_file: None,
+            ymf278b_rom_file: None,
             auto_start: false,
             song,
             name: name.into(),
@@ -239,8 +244,8 @@ fn main() {
 
 /// Demo song loaded before the user drops any files.
 const SONG: &[u8] = include_bytes!("../assets/vgm/nanodrive-theme.vgm");
-/// Maximum accepted size of a dropped rhythm ROM.
-const MAX_YM2608_ROM_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum accepted size of a dropped chip ROM.
+const MAX_ROM_BYTES: u64 = 64 * 1024 * 1024;
 /// Inclusive MIDI pitch range displayed on the keyboard.
 const FIRST_PITCH: u8 = 21;
 const LAST_PITCH: u8 = 108;
@@ -581,6 +586,8 @@ struct Player {
     pdx_files: Vec<File>,
     /// Optional dropped YM2608 rhythm ROM.
     ym2608_rom_file: Option<File>,
+    /// Optional dropped YMF278B ROM.
+    ymf278b_rom_file: Option<File>,
     /// Whether to start automatically after the current load.
     auto_start: bool,
     /// Current song bytes and companion data.
@@ -786,6 +793,7 @@ fn read_playlist_file(
     file: File,
     pdx_files: Vec<File>,
     ym2608_rom_file: Option<File>,
+    ymf278b_rom_file: Option<File>,
 ) {
     let generation = controls.file_generation.get().wrapping_add(1);
     controls.file_generation.set(generation);
@@ -795,7 +803,13 @@ fn read_playlist_file(
     let controls = controls.clone();
     spawn_local(async move {
         let name = file.name();
-        let result = read_song(&file, &pdx_files, ym2608_rom_file.as_ref()).await;
+        let result = read_song(
+            &file,
+            &pdx_files,
+            ym2608_rom_file.as_ref(),
+            ymf278b_rom_file.as_ref(),
+        )
+        .await;
         if controls.file_generation.get() == generation {
             *controls.dropped_file.borrow_mut() = Some((name, result));
         }
@@ -810,13 +824,20 @@ fn read_next_file(player: &mut Player) {
     let controls = player.controls.clone();
     let pdx_files = player.pdx_files.clone();
     let ym2608_rom_file = player.ym2608_rom_file.clone();
+    let ymf278b_rom_file = player.ymf278b_rom_file.clone();
     let generation = controls.next_generation.get().wrapping_add(1);
     controls.next_generation.set(generation);
     controls.next_file.borrow_mut().take();
     player.next_loading = true;
     spawn_local(async move {
         let name = file.name();
-        let result = read_song(&file, &pdx_files, ym2608_rom_file.as_ref()).await;
+        let result = read_song(
+            &file,
+            &pdx_files,
+            ym2608_rom_file.as_ref(),
+            ymf278b_rom_file.as_ref(),
+        )
+        .await;
         if controls.next_generation.get() == generation {
             *controls.next_file.borrow_mut() = Some((name, result));
         }
@@ -876,6 +897,7 @@ fn start_background_loader(
     let generation = controls.next_generation.get();
     let pdx_files = player.pdx_files.clone();
     let ym2608_rom_file = player.ym2608_rom_file.clone();
+    let ymf278b_rom_file = player.ymf278b_rom_file.clone();
     spawn_local(async move {
         let mut files = files.into_iter();
         while requests.next().await.is_some() {
@@ -892,7 +914,13 @@ fn start_background_loader(
                 break;
             };
             let name = file.name();
-            let result = read_song(&file, &pdx_files, ym2608_rom_file.as_ref()).await;
+            let result = read_song(
+                &file,
+                &pdx_files,
+                ym2608_rom_file.as_ref(),
+                ymf278b_rom_file.as_ref(),
+            )
+            .await;
             if controls.next_generation.get() != generation || sender.send((name, result)).is_err()
             {
                 break;
@@ -956,6 +984,7 @@ fn advance_playlist(player: &mut Player, auto_start: bool) {
         file,
         player.pdx_files.clone(),
         player.ym2608_rom_file.clone(),
+        player.ymf278b_rom_file.clone(),
     );
 }
 
@@ -1654,6 +1683,16 @@ fn update_playback(
             );
             return;
         }
+        let (ymf278b_rom_files, files): (Vec<_>, Vec<_>) = files
+            .into_iter()
+            .partition(|file| file.name().eq_ignore_ascii_case(YMF278B_ROM_NAME));
+        if ymf278b_rom_files.len() > 1 {
+            fail(
+                &mut player,
+                format!("Multiple {YMF278B_ROM_NAME} files were dropped"),
+            );
+            return;
+        }
         let (pdx_files, songs): (Vec<_>, Vec<_>) = files
             .into_iter()
             .partition(|file| dropped_file_kind(&file.name()) == Some(DroppedFileKind::Pdx));
@@ -1671,12 +1710,14 @@ fn update_playback(
         player.playlist = Some(playlist);
         player.pdx_files = pdx_files;
         player.ym2608_rom_file = rom_files.into_iter().next();
+        player.ymf278b_rom_file = ymf278b_rom_files.into_iter().next();
         player.auto_start = false;
         read_playlist_file(
             &player.controls,
             file,
             player.pdx_files.clone(),
             player.ym2608_rom_file.clone(),
+            player.ymf278b_rom_file.clone(),
         );
         read_next_file(&mut player);
     }
@@ -1931,6 +1972,7 @@ fn update_playback(
         let policy = player.controls.mute.borrow().policy();
         let factory_policy = Arc::clone(&policy);
         let ym2608_rom = song.ym2608_rom.clone();
+        let ymf278b_rom = song.ymf278b_rom.clone();
         let song = song.chip_song();
         let result = chipstream.play_configured_with_factories(
             &song,
@@ -1938,6 +1980,7 @@ fn update_playback(
             move |factories| mute::register_factories(factories, factory_policy),
             move |sequencer| {
                 configure_ym2608_rom(sequencer, ym2608_rom.as_deref())?;
+                configure_ymf278b_rom(sequencer, ymf278b_rom.as_deref())?;
                 sequencer.set_channel_mute(Some(policy));
                 gain::apply(sequencer, &gains)?;
                 origin.store(sequencer.output_frame(), Ordering::Relaxed);
@@ -2050,6 +2093,7 @@ fn update_playback(
         let policy = Arc::clone(&next.policy);
         let factory_policy = Arc::clone(&policy);
         let ym2608_rom = next.song.ym2608_rom.clone();
+        let ymf278b_rom = next.song.ymf278b_rom.clone();
         let result = {
             chipstream
                 .schedule_configured_with_factories(
@@ -2059,6 +2103,7 @@ fn update_playback(
                     move |factories| mute::register_factories(factories, factory_policy),
                     move |sequencer| {
                         configure_ym2608_rom(sequencer, ym2608_rom.as_deref())?;
+                        configure_ymf278b_rom(sequencer, ymf278b_rom.as_deref())?;
                         sequencer.set_channel_mute(Some(policy));
                         gain::apply(sequencer, &values)?;
                         Ok(())
@@ -2314,6 +2359,7 @@ fn update_playback(
                     first,
                     player.pdx_files.clone(),
                     player.ym2608_rom_file.clone(),
+                    player.ymf278b_rom_file.clone(),
                 );
                 read_next_file(&mut player);
             } else {

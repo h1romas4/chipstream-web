@@ -3,17 +3,22 @@
 use std::collections::VecDeque;
 
 pub(crate) const YM2608_ROM_NAME: &str = "ym2608_adpcm_rom.bin";
+pub(crate) const YMF278B_ROM_NAME: &str = "yrw801.rom";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DroppedFileKind {
     Song,
     Pdx,
     RhythmRom,
+    Ymf278bRom,
 }
 
 pub(crate) fn dropped_file_kind(name: &str) -> Option<DroppedFileKind> {
     if name.eq_ignore_ascii_case(YM2608_ROM_NAME) {
         return Some(DroppedFileKind::RhythmRom);
+    }
+    if name.eq_ignore_ascii_case(YMF278B_ROM_NAME) {
+        return Some(DroppedFileKind::Ymf278bRom);
     }
     let (_, extension) = name.rsplit_once('.')?;
     if ["vgm", "vgz", "mdx", "xgm", "s98"]
@@ -188,6 +193,10 @@ mod tests {
         assert_eq!(
             dropped_file_kind("YM2608_ADPCM_ROM.BIN"),
             Some(DroppedFileKind::RhythmRom)
+        );
+        assert_eq!(
+            dropped_file_kind("YRW801.ROM"),
+            Some(DroppedFileKind::Ymf278bRom)
         );
         for name in ["notes.txt", "song.vgm.bak", "song", "pdx", "other.bin", ""] {
             assert_eq!(dropped_file_kind(name), None);

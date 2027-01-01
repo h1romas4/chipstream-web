@@ -18,9 +18,11 @@ entire mix and piano roll. Click or press Space to start or resume.
 - Drop VGM, VGZ, MDX, XGM v1 or S98 files onto the window or canvas. Each
   drop replaces the playlist. Playback starts on click or Space, then
   advances automatically in the order supplied by the file manager.
-- Include any PDX banks named by MDX songs and an optional
-  `ym2608_adpcm_rom.bin` for YM2608 rhythm playback in the **same drop**.
-  The player does not search neighboring files.
+- Include any PDX banks named by MDX songs and optional
+  `ym2608_adpcm_rom.bin` or `yrw801.rom` for YM2608 or YMF278B playback in
+  the **same drop**. The player does not search neighboring files. The YMF278B
+  ROM is applied without checking for embedded ROM blocks; embedded blocks
+  are applied during playback.
 - Press Right to skip to the next song, including while paused. Click outside
   the panel to return keyboard focus to the player.
 - Adjust master and chip gain, use M/S to mute or solo, and click a voice's

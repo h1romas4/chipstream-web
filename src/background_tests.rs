@@ -14,6 +14,7 @@ fn song() -> Arc<LoadedSong> {
         data: Vec::<u8>::try_from(builder.finalize()).unwrap().into(),
         pdx: None,
         ym2608_rom: None,
+        ymf278b_rom: None,
         format: SongFormat::Vgm,
     })
 }
