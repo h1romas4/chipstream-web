@@ -66,10 +66,7 @@ mod practice_button;
 #[cfg(feature = "christmas-snow")]
 mod snow;
 mod time_display;
-use background::{
-    Background, LoadedSong, ScheduledTrack, TrackStatus, configure_ym2608_rom,
-    configure_ymf278b_rom,
-};
+use background::{Background, LoadedSong, ScheduledTrack, TrackStatus};
 use camera::{CameraMotion, RollCamera, fit_camera};
 use gain::{GainPart, GainValues};
 use loading::{display_metadata, load_song, poll_duration, read_song, start_analysis};
@@ -1971,16 +1968,18 @@ fn update_playback(
         let background_song = Arc::clone(&song);
         let policy = player.controls.mute.borrow().policy();
         let factory_policy = Arc::clone(&policy);
-        let ym2608_rom = song.ym2608_rom.clone();
-        let ymf278b_rom = song.ymf278b_rom.clone();
-        let song = song.chip_song();
+        let song = match song.chip_song() {
+            Ok(song) => song,
+            Err(error) => {
+                fail(&mut player, error);
+                return;
+            }
+        };
         let result = chipstream.play_configured_with_factories(
             &song,
             song_gain,
             move |factories| mute::register_factories(factories, factory_policy),
             move |sequencer| {
-                configure_ym2608_rom(sequencer, ym2608_rom.as_deref())?;
-                configure_ymf278b_rom(sequencer, ymf278b_rom.as_deref())?;
                 sequencer.set_channel_mute(Some(policy));
                 gain::apply(sequencer, &gains)?;
                 origin.store(sequencer.output_frame(), Ordering::Relaxed);
@@ -2092,25 +2091,21 @@ fn update_playback(
         let next = player.next.as_mut().expect("next song was checked");
         let policy = Arc::clone(&next.policy);
         let factory_policy = Arc::clone(&policy);
-        let ym2608_rom = next.song.ym2608_rom.clone();
-        let ymf278b_rom = next.song.ymf278b_rom.clone();
-        let result = {
+        let result = next.song.chip_song().and_then(|song| {
             chipstream
                 .schedule_configured_with_factories(
-                    &next.song.chip_song(),
+                    &song,
                     song_gain,
                     frame,
                     move |factories| mute::register_factories(factories, factory_policy),
                     move |sequencer| {
-                        configure_ym2608_rom(sequencer, ym2608_rom.as_deref())?;
-                        configure_ymf278b_rom(sequencer, ymf278b_rom.as_deref())?;
                         sequencer.set_channel_mute(Some(policy));
                         gain::apply(sequencer, &values)?;
                         Ok(())
                     },
                 )
                 .map_err(|error| error.to_string())
-        };
+        });
         match result {
             Ok(channel) => {
                 next.channel = Some(channel);

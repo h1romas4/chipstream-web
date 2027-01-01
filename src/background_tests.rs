@@ -31,6 +31,60 @@ fn wait_until(mut condition: impl FnMut() -> bool) {
 }
 
 #[test]
+fn supplied_rom_is_configured_for_present_chips_only() {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        AudioPlugin::default(),
+    ));
+    app.add_plugins(ChipstreamPlugin);
+    let controller = app.world().resource::<Chipstream>().song_controller();
+    let events = controller.subscribe().unwrap();
+    for present in [false, true] {
+        let mut builder = VgmBuilder::new();
+        if present {
+            builder.register_chip(Chip::Ymf278b, Instance::Primary, 33_868_800);
+        }
+        builder.add_vgm_command(WaitSamples(4410));
+        let song = LoadedSong {
+            data: Vec::<u8>::try_from(builder.finalize()).unwrap().into(),
+            pdx: None,
+            ym2608_rom: None,
+            ymf278b_rom: Some(Arc::from([])),
+            format: SongFormat::Vgm,
+        };
+        let channel = controller
+            .play_configured_with_factories(&song.chip_song().unwrap(), 0.5, |_| {}, |_| Ok(()))
+            .unwrap();
+        let mut observed = false;
+        wait_until(|| {
+            if let Ok(Some(event)) = events.try_recv() {
+                match event {
+                    PlaybackEvent::Started {
+                        channel: started, ..
+                    } if started == channel => {
+                        assert!(!present);
+                        observed = true;
+                    }
+                    PlaybackEvent::Error {
+                        channel: Some(failed),
+                        message,
+                        ..
+                    } if failed == channel => {
+                        assert!(present);
+                        assert!(message.contains("external ROM is empty"));
+                        observed = true;
+                    }
+                    _ => {}
+                }
+            }
+            observed
+        });
+    }
+}
+
+#[test]
 fn schedules_and_cancels_without_bevy_updates() {
     let mut app = App::new();
     app.add_plugins((
@@ -45,7 +99,7 @@ fn schedules_and_cancels_without_bevy_updates() {
     let first = song();
     first.header().unwrap();
     let current = controller
-        .play_configured_with_factories(&first.chip_song(), 0.5, |_| {}, |_| Ok(()))
+        .play_configured_with_factories(&first.chip_song().unwrap(), 0.5, |_| {}, |_| Ok(()))
         .unwrap();
     let mut origin = None;
     wait_until(|| {
@@ -127,7 +181,7 @@ fn reports_loader_errors_without_bevy_updates() {
     let events = controller.subscribe().unwrap();
     let first = song();
     let current = controller
-        .play_configured_with_factories(&first.chip_song(), 0.5, |_| {}, |_| Ok(()))
+        .play_configured_with_factories(&first.chip_song().unwrap(), 0.5, |_| {}, |_| Ok(()))
         .unwrap();
     let counter = app.world().resource::<PlaybackClock>().counter();
     let (background, mut requests, files) = Background::start(

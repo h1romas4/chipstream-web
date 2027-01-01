@@ -17,10 +17,12 @@ use std::{
 };
 
 use chipstream::sequencer::channel_mute::StandardChannelMute;
-use chipstream::sequencer::{S98SequencerOptions, XgmSequencerOptions};
+use chipstream::sequencer::{
+    ExternalRom, ExternalRomKind, S98SequencerOptions, XgmSequencerOptions,
+};
 use chipstream_bevy::{
     Chip, ChipSong, ControlError, PlaybackCounter, PlaybackEvent, PlaybackEventReceiver,
-    SequencerAccess, SequencerOperationResult, SongChannel, SongController,
+    SongChannel, SongController,
 };
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
@@ -83,9 +85,32 @@ impl LoadedSong {
     }
 
     /// Create a playable song with the same loop and fade policy as analysis.
-    pub(crate) fn chip_song(&self) -> ChipSong {
-        match self.format {
-            SongFormat::Vgm => ChipSong::vgm_with_options(Arc::clone(&self.data), PLAYBACK_OPTIONS),
+    pub(crate) fn chip_song(&self) -> Result<ChipSong, String> {
+        let mut external_roms = Vec::new();
+        if self.ym2608_rom.is_some() || self.ymf278b_rom.is_some() {
+            for (instance, chip, _) in self.header()?.chip_instances().iter() {
+                let (kind, data) = match chip {
+                    Chip::Ym2608 => (ExternalRomKind::Ym2608Rhythm, &self.ym2608_rom),
+                    Chip::Ymf278b => (ExternalRomKind::Ymf278bPcm, &self.ymf278b_rom),
+                    _ => continue,
+                };
+                if let Some(data) = data {
+                    external_roms.push(ExternalRom {
+                        kind,
+                        instance: *instance,
+                        data: Arc::clone(data),
+                    });
+                }
+            }
+        }
+        Ok(match self.format {
+            SongFormat::Vgm => ChipSong::vgm_with_options(
+                Arc::clone(&self.data),
+                chipstream::sequencer::VgmSequencerOptions {
+                    external_roms,
+                    ..PLAYBACK_OPTIONS
+                },
+            ),
             SongFormat::Mdx => {
                 ChipSong::mdx_with_options(Arc::clone(&self.data), self.pdx.clone(), mdx_options())
             }
@@ -100,40 +125,12 @@ impl LoadedSong {
                 Arc::clone(&self.data),
                 S98SequencerOptions {
                     playback: PLAYBACK_OPTIONS.playback,
+                    external_roms,
                     ..Default::default()
                 },
             ),
-        }
+        })
     }
-}
-
-/// Apply an optional rhythm ROM to every YM2608 instance in a sequencer.
-pub(crate) fn configure_ym2608_rom(
-    sequencer: &mut SequencerAccess<'_>,
-    rom: Option<&[u8]>,
-) -> SequencerOperationResult {
-    if let Some(rom) = rom {
-        for (chip, instance) in sequencer.chip_instances() {
-            if chip == Chip::Ym2608 {
-                sequencer.set_ym2608_rhythm_rom(instance, rom)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn configure_ymf278b_rom(
-    sequencer: &mut SequencerAccess<'_>,
-    rom: Option<&[u8]>,
-) -> SequencerOperationResult {
-    if let Some(rom) = rom {
-        for (chip, instance) in sequencer.chip_instances() {
-            if chip == Chip::Ymf278b {
-                sequencer.set_ymf278b_rom(instance, rom)?;
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Worker notifications shared with the UI for a scheduled track.
@@ -511,8 +508,6 @@ impl Worker {
                 let policy = Arc::new(StandardChannelMute::default());
                 let factory_policy = Arc::clone(&policy);
                 let configure_policy = Arc::clone(&policy);
-                let rom = song.ym2608_rom.clone();
-                let ymf278b_rom = song.ymf278b_rom.clone();
                 let frame = origin.wrapping_add(duration).wrapping_add(GAP);
                 let mut gate = self
                     .gate
@@ -522,13 +517,11 @@ impl Worker {
                     return Ok(());
                 }
                 match self.controller.schedule_configured_with_factories(
-                    &song.chip_song(),
+                    &song.chip_song()?,
                     values.song_gain(),
                     frame,
                     move |factories| mute::register_factories(factories, factory_policy),
                     move |sequencer| {
-                        configure_ym2608_rom(sequencer, rom.as_deref())?;
-                        configure_ymf278b_rom(sequencer, ymf278b_rom.as_deref())?;
                         sequencer.set_channel_mute(Some(configure_policy));
                         gain::apply(sequencer, &values)?;
                         Ok(())

@@ -51,4 +51,5 @@ pub const PLAYBACK_OPTIONS: VgmSequencerOptions = VgmSequencerOptions {
     loop_base: Some(LOOP_BASE),
     loop_modifier: Some(LOOP_MODIFIER),
     pwm_compatibility: true,
+    external_roms: Vec::new(),
 };
