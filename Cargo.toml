@@ -86,6 +86,8 @@ web-sys = { version = "0.3", features = ["Blob", "DataTransfer", "Document", "Dr
 
 # Keep the player and plugin on the same chipstream types until OutputControl ships.
 [patch.crates-io]
-chipstream = { path = "../chipstream/crates/chipstream" }
-chipstream-bevy = { path = "../chipstream/crates/chipstream-bevy" }
-soundlog = { path = "../chipstream/crates/soundlog" }
+chipstream = { git = "https://github.com/h1romas4/chipstream" }
+chipstream-bevy = { git = "https://github.com/h1romas4/chipstream" }
+soundlog = { git = "https://github.com/h1romas4/chipstream" }
+# Temporary: use the unreleased ymfm-sys upstream update.
+ymfm-sys = { git = "https://github.com/h1romas4/ymfm-sys" }
