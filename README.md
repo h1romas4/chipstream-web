@@ -8,10 +8,9 @@ A Bevy music player for WebAssembly and native Linux using [chipstream-bevy](htt
 
 ## Build
 
-This development branch requires the `feat/output-control` branch of
-[chipstream](https://github.com/h1romas4/chipstream) checked out at
-`../chipstream` for the unreleased `OutputControl` API. Space pauses the
-entire mix and piano roll. Click or press Space to start or resume.
+The player uses unreleased versions of
+[chipstream](https://github.com/h1romas4/chipstream) through Git dependencies.
+Space pauses the entire mix and piano roll. Click or press Space to start or resume.
 
 ### Player controls
 
@@ -40,13 +39,13 @@ Make sure `clang++` is on `PATH` and the project path contains no spaces.
 Rustup installs the pinned nightly toolchain, `rust-src`, and the WebAssembly target automatically.
 
 Download and extract the atomics-enabled sysroot from the
-[ymfm-sys v0.6.0 release](https://github.com/h1romas4/ymfm-sys/releases/tag/v0.6.0)
+[ymfm-sys v0.7.0 release](https://github.com/h1romas4/ymfm-sys/releases/tag/v0.7.0)
 from the project root.
 
 **Linux / macOS:**
 
 ```sh
-curl -fL https://github.com/h1romas4/ymfm-sys/releases/download/v0.6.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz -o wasm-sysroot.tar.gz &&
+curl -fL https://github.com/h1romas4/ymfm-sys/releases/download/v0.7.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz -o wasm-sysroot.tar.gz &&
 mkdir -p toolchain &&
 tar -xzf wasm-sysroot.tar.gz -C toolchain &&
 rm wasm-sysroot.tar.gz
@@ -55,7 +54,7 @@ rm wasm-sysroot.tar.gz
 **Windows (PowerShell):**
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/h1romas4/ymfm-sys/releases/download/v0.6.0/wasm32-unknown-unknown-libcxx-atomics.zip -OutFile wasm-sysroot.zip
+Invoke-WebRequest -Uri https://github.com/h1romas4/ymfm-sys/releases/download/v0.7.0/wasm32-unknown-unknown-libcxx-atomics.zip -OutFile wasm-sysroot.zip
 Expand-Archive -Path wasm-sysroot.zip -DestinationPath toolchain -Force
 Remove-Item wasm-sysroot.zip
 ```

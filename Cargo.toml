@@ -32,7 +32,7 @@ winresource = { version = "0.1.34", default-features = false }
 
 [dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui_bevy_render", "bevy_ui_widgets", "ui_picking"] }
-chipstream = { version = "0.11.0", features = [
+chipstream = { version = "0.12.0", features = [
     "ay8910",
     "c140",
     "c352",
@@ -67,7 +67,7 @@ chipstream = { version = "0.11.0", features = [
     "ymf271",
     "ymz280b",
 ] }
-chipstream-bevy = { version = "0.5.0", features = ["mdx", "xgm", "s98"] }
+chipstream-bevy = { version = "0.6.0", features = ["mdx", "xgm", "s98"] }
 flate2 = "1"
 futures = "0.3"
 log = { version = "0.4", features = ["max_level_debug", "release_max_level_warn"] }
@@ -84,10 +84,8 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Blob", "DataTransfer", "Document", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList", "HtmlElement", "KeyboardEvent", "MouseEvent", "Window", "console"] }
 
-# Keep the player and plugin on the same chipstream types until OutputControl ships.
+# Keep the player and plugin on the same unreleased chipstream versions.
 [patch.crates-io]
 chipstream = { git = "https://github.com/h1romas4/chipstream" }
 chipstream-bevy = { git = "https://github.com/h1romas4/chipstream" }
 soundlog = { git = "https://github.com/h1romas4/chipstream" }
-# Temporary: use the unreleased ymfm-sys upstream update.
-ymfm-sys = { git = "https://github.com/h1romas4/ymfm-sys" }

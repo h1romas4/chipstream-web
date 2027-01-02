@@ -78,15 +78,15 @@ jobs:
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 \
-            https://github.com/h1romas4/ymfm-sys/releases/download/v0.6.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz \
+            https://github.com/h1romas4/ymfm-sys/releases/download/v0.7.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz \
             --output "$RUNNER_TEMP/wasm-sysroot.tar.gz"
-          echo "8cc10f5f374d78cee5e69f78443bd7539ff3d7039fc77ed1765efabdec07c0cf  $RUNNER_TEMP/wasm-sysroot.tar.gz" | sha256sum --check
+          echo "4bcf618361dce0bebf8af1c14c68cc154049c69024741128299d8ce14850a996  $RUNNER_TEMP/wasm-sysroot.tar.gz" | sha256sum --check
           mkdir -p toolchain
           tar -xzf "$RUNNER_TEMP/wasm-sysroot.tar.gz" -C toolchain
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: wasm-release-ymfm-sys-v0.6.0-8cc10f5f
+          key: wasm-release-ymfm-sys-v0.7.0-4bcf6183
 
       - name: Cache Trunk and its tools
         uses: actions/cache@v6

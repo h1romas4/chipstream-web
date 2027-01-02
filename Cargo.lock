@@ -2169,8 +2169,8 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chipstream"
-version = "0.11.0"
-source = "git+https://github.com/h1romas4/chipstream#09e35297737f387505a2f37e76007c90da166910"
+version = "0.12.0"
+source = "git+https://github.com/h1romas4/chipstream#79310199d49b1cb94b090781ea182f667e164898"
 dependencies = [
  "soundlog",
  "ymfm-sys",
@@ -2178,8 +2178,8 @@ dependencies = [
 
 [[package]]
 name = "chipstream-bevy"
-version = "0.5.0"
-source = "git+https://github.com/h1romas4/chipstream#09e35297737f387505a2f37e76007c90da166910"
+version = "0.6.0"
+source = "git+https://github.com/h1romas4/chipstream#79310199d49b1cb94b090781ea182f667e164898"
 dependencies = [
  "bevy",
  "chipstream",
@@ -5198,7 +5198,7 @@ dependencies = [
 [[package]]
 name = "soundlog"
 version = "0.23.0"
-source = "git+https://github.com/h1romas4/chipstream#09e35297737f387505a2f37e76007c90da166910"
+source = "git+https://github.com/h1romas4/chipstream#79310199d49b1cb94b090781ea182f667e164898"
 
 [[package]]
 name = "spin"
@@ -6663,8 +6663,9 @@ checksum = "ac366ea532fa8ee6a992cec9dea525b1dc284e69702f36c2ab5fbebadc81ec86"
 
 [[package]]
 name = "ymfm-sys"
-version = "0.6.0"
-source = "git+https://github.com/h1romas4/ymfm-sys#17e9d54d0791ac41316148d94479aef57ab010f6"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8367da7a0bffeda2f88848e18620a65c4c0a9007cda98c5444def3367e764aa5"
 dependencies = [
  "cc",
  "cxx",

@@ -85,6 +85,52 @@ fn supplied_rom_is_configured_for_present_chips_only() {
 }
 
 #[test]
+fn supplied_rom_starts_with_player_factories() {
+    let mut app = App::new();
+    app.add_plugins((
+        MinimalPlugins,
+        AssetPlugin::default(),
+        AudioPlugin::default(),
+    ));
+    app.add_plugins(ChipstreamPlugin);
+    let controller = app.world().resource::<Chipstream>().song_controller();
+    let events = controller.subscribe().unwrap();
+    for (chip, clock) in [(Chip::Ym2608, 8_000_000), (Chip::Ymf278b, 33_868_800)] {
+        let mut builder = VgmBuilder::new();
+        builder.register_chip(chip.clone(), Instance::Primary, clock);
+        builder.add_vgm_command(WaitSamples(4410));
+        let song = LoadedSong {
+            data: Vec::<u8>::try_from(builder.finalize()).unwrap().into(),
+            pdx: None,
+            ym2608_rom: (chip == Chip::Ym2608).then(|| Arc::from([0x77; 8192])),
+            ymf278b_rom: (chip == Chip::Ymf278b).then(|| Arc::from([0x55; 512])),
+            format: SongFormat::Vgm,
+        };
+        let channel = controller
+            .play_configured_with_factories(
+                &song.chip_song().unwrap(),
+                0.5,
+                |factories| {
+                    mute::register_factories(factories, Arc::new(StandardChannelMute::default()))
+                },
+                |_| Ok(()),
+            )
+            .unwrap();
+        wait_until(|| match events.try_recv() {
+            Ok(Some(PlaybackEvent::Started {
+                channel: started, ..
+            })) if started == channel => true,
+            Ok(Some(PlaybackEvent::Error {
+                channel: Some(failed),
+                message,
+                ..
+            })) if failed == channel => panic!("{message}"),
+            _ => false,
+        });
+    }
+}
+
+#[test]
 fn schedules_and_cancels_without_bevy_updates() {
     let mut app = App::new();
     app.add_plugins((

@@ -30,9 +30,9 @@ if [[ -e "$sysroot" ]]; then
     test -f "$sysroot/lib/libstdc++.a"
 else
     curl --fail --location --retry 3 \
-        https://github.com/h1romas4/ymfm-sys/releases/download/v0.6.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz \
+        https://github.com/h1romas4/ymfm-sys/releases/download/v0.7.0/wasm32-unknown-unknown-libcxx-atomics.tar.gz \
         --output "$sysroot_archive"
-    echo "8cc10f5f374d78cee5e69f78443bd7539ff3d7039fc77ed1765efabdec07c0cf  $sysroot_archive" | sha256sum --check
+    echo "4bcf618361dce0bebf8af1c14c68cc154049c69024741128299d8ce14850a996  $sysroot_archive" | sha256sum --check
     mkdir -p toolchain
     tar -xzf "$sysroot_archive" -C toolchain
     test -f "$sysroot/lib/libstdc++.a"
