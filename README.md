@@ -1,6 +1,6 @@
 # chipstream-web
 
-A Bevy music player for WebAssembly and native Linux using [chipstream-bevy](https://github.com/h1romas4/chipstream).
+A Bevy music player for WebAssembly and desktop using [chipstream-bevy](https://github.com/h1romas4/chipstream).
 
 ![chipstream-web piano roll](assets/images/chipsb-stream-web-01.png)
 

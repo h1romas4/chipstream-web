@@ -1,0 +1,37 @@
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "CC0-1.0",
+    "BSL-1.0",
+    "0BSD",
+    "MIT-0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    "OFL-1.1",
+]
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+
+[ymfm-sys.clarify]
+license = "BSD-3-Clause"
+
+[[ymfm-sys.clarify.files]]
+path = "LICENSE"
+checksum = "9b80ae122bd06fcd3e6196b141c45d841946255b2bdda061d88c71b60cc6088d"
+
+[[ymfm-sys.clarify.files]]
+path = "components/ymfm/LICENSE"
+checksum = "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c"

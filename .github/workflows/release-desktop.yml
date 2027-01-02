@@ -1,0 +1,208 @@
+name: Release desktop player
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-desktop-main
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.revision.outputs.sha }}
+      short_sha: ${{ steps.revision.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Record main revision
+        id: revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(printf '%s' "$sha" | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-12
+          components: rust-src
+
+      - name: Generate third-party notices
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install cargo-about --version =0.9.3 --locked --features cli
+          cargo about generate --locked --fail --config about.toml \
+            --output-file "$RUNNER_TEMP/rust-notices.md" about.hbs
+          cargo metadata --locked --format-version 1 > "$RUNNER_TEMP/metadata.json"
+          manifest="$(jq -er '[.packages[] | select(.name == "chipstream")] |
+            if length == 1 then .[0].manifest_path else error("expected one chipstream package") end' \
+            "$RUNNER_TEMP/metadata.json")"
+          cat "$(dirname "$manifest")/THIRD_PARTY_NOTICES.md" > THIRD_PARTY_NOTICES.md
+          printf '\n\n' >> THIRD_PARTY_NOTICES.md
+          cat "$RUNNER_TEMP/rust-notices.md" >> THIRD_PARTY_NOTICES.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notices
+          path: THIRD_PARTY_NOTICES.md
+          if-no-files-found: error
+
+  build:
+    needs: prepare
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - name: macos-aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+          - name: macos-x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-12-12
+          components: rust-src
+          targets: ${{ matrix.target }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libasound2-dev libudev-dev \
+            libwayland-dev libxkbcommon-dev libx11-dev
+
+      - name: Build player
+        run: cargo build --release --locked --bin chipstream-player --target ${{ matrix.target }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-notices
+          path: package
+
+      - name: Prepare distribution
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp "target/$TARGET/release/chipstream-player.exe" package/
+          else
+            cp "target/$TARGET/release/chipstream-player" package/
+          fi
+          cp README.md LICENSE package/
+          cp assets/fonts/OFL.txt package/NOTO_SANS_JP_LICENSE.txt
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            cp assets/chipstream-player.desktop assets/favicon.svg package/
+          fi
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            case "$TARGET" in
+              aarch64-apple-darwin) arch=arm64 ;;
+              x86_64-apple-darwin) arch=x86_64 ;;
+              *) echo "Unexpected target: $TARGET" >&2; exit 1 ;;
+            esac
+            lipo package/chipstream-player -verify_arch "$arch"
+          fi
+
+      - name: Package Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          PLATFORM: ${{ matrix.name }}
+        run: Compress-Archive -Path 'package/*' -DestinationPath "chipstream-player-$env:SHORT_SHA-$env:PLATFORM.zip"
+
+      - name: Package Unix
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+          PLATFORM: ${{ matrix.name }}
+        run: tar -czf "chipstream-player-$SHORT_SHA-$PLATFORM.tar.gz" -C package .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.name }}
+          path: chipstream-player-${{ needs.prepare.outputs.short_sha }}-${{ matrix.name }}.*
+          if-no-files-found: error
+
+  release:
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.prepare.outputs.sha }}
+      SHORT_SHA: ${{ needs.prepare.outputs.short_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-*
+          path: dist
+          merge-multiple: true
+
+      - name: Publish prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="desktop-$SHORT_SHA"
+          files=(
+            "dist/chipstream-player-$SHORT_SHA-windows-x86_64.zip"
+            "dist/chipstream-player-$SHORT_SHA-linux-x86_64.tar.gz"
+            "dist/chipstream-player-$SHORT_SHA-macos-aarch64.tar.gz"
+            "dist/chipstream-player-$SHORT_SHA-macos-x86_64.tar.gz"
+          )
+          for file in "${files[@]}"; do test -s "$file"; done
+
+          set +e
+          git ls-remote --exit-code origin "refs/tags/$tag" > "$RUNNER_TEMP/tag"
+          status=$?
+          set -e
+          if [[ "$status" -eq 0 ]]; then
+            git fetch --no-tags origin "refs/tags/$tag"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SHA"
+          elif [[ "$status" -eq 2 ]]; then
+            git push origin "$SHA:refs/tags/$tag"
+          else
+            exit "$status"
+          fi
+
+          if gh release view "$tag" --json isDraft,isPrerelease \
+              --jq '.isDraft == false and .isPrerelease == true' > "$RUNNER_TEMP/release"; then
+            test "$(cat "$RUNNER_TEMP/release")" = true
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" --verify-tag --prerelease --latest=false \
+              --title "ChipStream Player $SHORT_SHA" \
+              --notes "Desktop builds from commit $SHA."
+          fi
