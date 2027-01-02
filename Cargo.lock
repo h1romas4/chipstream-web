@@ -2170,7 +2170,7 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 [[package]]
 name = "chipstream"
 version = "0.12.0"
-source = "git+https://github.com/h1romas4/chipstream#79310199d49b1cb94b090781ea182f667e164898"
+source = "git+https://github.com/h1romas4/chipstream#d91a5882ccd43a90bf4eb7371d5c66d52f50f8bd"
 dependencies = [
  "soundlog",
  "ymfm-sys",
@@ -2179,7 +2179,7 @@ dependencies = [
 [[package]]
 name = "chipstream-bevy"
 version = "0.6.0"
-source = "git+https://github.com/h1romas4/chipstream#79310199d49b1cb94b090781ea182f667e164898"
+source = "git+https://github.com/h1romas4/chipstream#d91a5882ccd43a90bf4eb7371d5c66d52f50f8bd"
 dependencies = [
  "bevy",
  "chipstream",
@@ -5198,7 +5198,7 @@ dependencies = [
 [[package]]
 name = "soundlog"
 version = "0.23.0"
-source = "git+https://github.com/h1romas4/chipstream#79310199d49b1cb94b090781ea182f667e164898"
+source = "git+https://github.com/h1romas4/chipstream#d91a5882ccd43a90bf4eb7371d5c66d52f50f8bd"
 
 [[package]]
 name = "spin"
