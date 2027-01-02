@@ -53,6 +53,8 @@ mod background;
 #[cfg(target_arch = "wasm32")]
 mod browser;
 mod camera;
+#[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+mod chrome;
 mod gain;
 mod input;
 mod lane_layout;
@@ -71,6 +73,23 @@ use camera::{CameraMotion, RollCamera, fit_camera};
 use gain::{GainPart, GainValues};
 use loading::{display_metadata, load_song, poll_duration, read_song, start_analysis};
 use playlist::{DroppedFileKind, Playlist, YM2608_ROM_NAME, YMF278B_ROM_NAME, dropped_file_kind};
+
+const CHROME_HEIGHT: f32 = if cfg!(any(
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "macos"
+)) {
+    36.0
+} else {
+    0.0
+};
+
+fn window_attributes() -> Window {
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    return chrome::window_attributes();
+    #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+    Window::default()
+}
 
 fn report_error(error: &str) {
     #[cfg(target_arch = "wasm32")]
@@ -143,12 +162,14 @@ fn main() {
                         fit_canvas_to_parent: true,
                         #[cfg(target_arch = "wasm32")]
                         prevent_default_event_handling: false,
-                        ..default()
+                        ..window_attributes()
                     }),
                     ..default()
                 }),
         )
         .add_plugins(TabNavigationPlugin);
+    #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+    app.add_plugins(chrome::ChromePlugin);
     #[cfg(target_arch = "wasm32")]
     app.insert_non_send(WebAudio::new());
     // Native devices can request more than the default 1024 frames in one callback.

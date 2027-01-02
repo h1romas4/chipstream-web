@@ -101,6 +101,14 @@ pub(super) fn input(
     if mouse.just_pressed(MouseButton::Left)
         && let Some(position) = window.cursor_position()
     {
+        #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
+        if crate::chrome::contains_pointer(
+            position,
+            window,
+            bevy_window_chrome::primary_window_is_maximized(entity),
+        ) {
+            return;
+        }
         match controls.pointer_target(position) {
             PointerTarget::Panel => return,
             PointerTarget::Practice => {

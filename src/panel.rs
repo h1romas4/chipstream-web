@@ -127,7 +127,7 @@ fn setup(mut commands: Commands) {
             TabGroup::default(),
             Node {
                 position_type: PositionType::Absolute,
-                top: px(16),
+                top: px(16.0 + crate::CHROME_HEIGHT),
                 right: px(16),
                 width: px(250),
                 max_width: Val::Vw(90.0),

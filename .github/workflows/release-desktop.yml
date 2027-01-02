@@ -117,6 +117,7 @@ jobs:
           fi
           cp README.md LICENSE package/
           cp assets/fonts/OFL.txt package/NOTO_SANS_JP_LICENSE.txt
+          cp assets/fonts/LUCIDE_LICENSE.txt package/
           if [[ "$RUNNER_OS" == Linux ]]; then
             cp assets/chipstream-player.desktop assets/favicon.svg package/
           fi

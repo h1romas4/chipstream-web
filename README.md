@@ -139,6 +139,9 @@ other native backends use Bevy's file-drop events. Bevy Audio uses the
 default output device. The native binary embeds Noto Sans JP;
 include its [license](assets/fonts/OFL.txt) when redistributing it.
 
+Native desktop builds use `bevy_window_chrome` for dark window controls and
+include its Lucide caption icon [license](assets/fonts/LUCIDE_LICENSE.txt).
+
 #### Install the Linux desktop launcher
 
 Run these commands from the project root with `desktop-file-utils` installed.
