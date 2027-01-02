@@ -6,13 +6,7 @@ A Bevy music player for WebAssembly and native Linux using [chipstream-bevy](htt
 
 🌐[Try ChipStream Player](https://chipstream.netlify.app/)
 
-## Build
-
-The player uses unreleased versions of
-[chipstream](https://github.com/h1romas4/chipstream) through Git dependencies.
-Space pauses the entire mix and piano roll. Click or press Space to start or resume.
-
-### Player controls
+## Player controls
 
 - Drop VGM, VGZ, MDX, XGM v1 or S98 files onto the window or canvas. Each
   drop replaces the playlist. Playback starts on click or Space, then
@@ -26,6 +20,12 @@ Space pauses the entire mix and piano roll. Click or press Space to start or res
   the panel to return keyboard focus to the player.
 - Adjust master and chip gain, use M/S to mute or solo, and click a voice's
   color swatch to enter or leave practice mode. W/A/S/D trigger sound effects.
+
+## Build
+
+The player uses published [chipstream](https://github.com/h1romas4/chipstream)
+crates from crates.io.
+Space pauses the entire mix and piano roll. Click or press Space to start or resume.
 
 ### WebAssembly
 
@@ -123,8 +123,8 @@ including ALSA and Wayland development headers. From the project root:
 
 ```sh
 cargo run --release
-# Without the winter scene:
-cargo run --release --no-default-features
+# With the winter scene:
+cargo run --release --features christmas-snow
 # Load files in the given order; click or press Space to start:
 cargo run --release -- song1.vgm song2.mdx bank.pdx
 ```
@@ -156,13 +156,13 @@ desktop-file-install --dir="$data_home/applications" \
 
 ### Christmas snowfall
 
-The `christmas-snow` feature is enabled by default. Snowflakes fall through the
-3D scene against a starry night sky with slowly drifting clouds, independently
-of playback. To disable the winter scene, build or serve without default features:
+The optional `christmas-snow` feature adds snowflakes to the 3D scene against a
+starry night sky with slowly drifting clouds, independently of playback. Enable
+it when building or serving:
 
 ```sh
-trunk build --release --no-default-features
-trunk serve --open --no-default-features
+trunk build --release --features christmas-snow
+trunk serve --open --features christmas-snow
 ```
 
 ## License

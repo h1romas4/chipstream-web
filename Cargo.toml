@@ -8,7 +8,7 @@ name = "chipstream-player"
 path = "src/main.rs"
 
 [features]
-default = ["christmas-snow"]
+default = []
 christmas-snow = []
 
 [profile.dev]
@@ -84,8 +84,3 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Blob", "DataTransfer", "Document", "DragEvent", "Element", "Event", "EventTarget", "File", "FileList", "HtmlElement", "KeyboardEvent", "MouseEvent", "Window", "console"] }
 
-# Keep the player and plugin on the same unreleased chipstream versions.
-[patch.crates-io]
-chipstream = { git = "https://github.com/h1romas4/chipstream" }
-chipstream-bevy = { git = "https://github.com/h1romas4/chipstream" }
-soundlog = { git = "https://github.com/h1romas4/chipstream" }
